@@ -129,7 +129,7 @@ interface TopSheet {
       </section>
 
       <div id="home-report" class="mt-10"><app-report /></div>
-      <div class="mt-6"><app-searches /></div>
+      @if (!remote) { <div class="mt-6"><app-searches /></div> } <!-- the phone has it as the Schedule tab -->
 
     } @else {
       <p class="mt-6 text-sm text-slate-500">{{ 'common.loading' | t }}</p>
@@ -223,8 +223,8 @@ export class HomePage {
   });
 
   /** Buttons next to the main one, most important first, at most two. */
-  protected readonly extras = computed<{ id: 'review' | 'apply' | 'golive'; smart?: Smart }[]>(() => {
-    const rows: { id: 'review' | 'apply' | 'golive'; smart?: Smart }[] = [];
+  protected readonly extras = computed<{ id: 'review' | 'apply' | 'golive' | 'find'; smart?: Smart }[]>(() => {
+    const rows: { id: 'review' | 'apply' | 'golive' | 'find'; smart?: Smart }[] = [];
     const review = this.reviewToo();
     const apply = this.applyToo();
     if (review) rows.push({ id: 'review', smart: review });
@@ -233,6 +233,11 @@ export class HomePage {
     const keep = rows.slice(0, 2);
     // the guided card stays while it is open or just switched real applications on
     if (rows.length > 2 && (this.goLiveOpen() || this.justOn())) keep[1] = rows[rows.length - 1];
+    // a new search is always one click away, also while other things wait (and from the phone)
+    const kind = this.smart()?.kind;
+    if (kind && !['find', 'running', 'setup', 'setupPc'].includes(kind)) {
+      keep.push({ id: 'find', smart: { kind: 'find', message: '', label: this.i18n.t('smart.find'), stages: SEARCH_STAGES } });
+    }
     return keep;
   });
 

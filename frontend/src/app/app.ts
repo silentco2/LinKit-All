@@ -16,10 +16,12 @@ const FRESH_MS = 60_000; // a run that ended longer ago than this is replayed hi
   selector: 'app-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, QuickJump],
   template: `
-    <div class="flex min-h-screen flex-col" [class.max-sm:pb-16]="!welcome()">
+    <div class="flex min-h-screen flex-col" [class.max-sm:pb-16]="!welcome() && !remote" [class.max-md:pb-16]="!welcome() && remote">
       @if (!welcome()) {
       <header class="desk-top">
-        <a routerLink="/home" class="wordmark">LinKit All</a>
+        <a routerLink="/home" class="wordmark flex items-center gap-2">
+          <img src="logo.svg" class="size-7 dark:hidden" alt="" width="28" height="28"><img src="logo-dark.svg" class="hidden size-7 dark:block" alt="" width="28" height="28">LinKit All
+        </a>
         <nav id="main-nav" class="order-last w-full flex-col gap-1 md:order-none md:flex md:w-auto md:flex-row md:gap-5"
              [class.hidden]="!menuOpen()" [class.flex]="menuOpen()" [attr.aria-label]="'shell.navLabel' | t">
           @for (item of nav; track item.path) {
@@ -48,10 +50,11 @@ const FRESH_MS = 60_000; // a run that ended longer ago than this is replayed hi
               {{ (s.apply_live ? 'shell.live' : 'shell.dry') | t }}
             </span>
           }
-          @if (shell.needsCount() > 0) {
-            <a routerLink="/needs-you" class="flex min-h-10 min-w-10 items-center justify-center font-medium text-rose-600 hover:no-underline md:hidden dark:text-rose-400" [attr.aria-label]="('shell.nav.needsYou' | t) + ': ' + num(shell.needsCount())">{{ num(shell.needsCount()) }}</a>
+          <!-- under 640px the tab bar shows this count (on the phone, under 768px) -->
+          @if (shell.needsCount() > 0 && !remote) {
+            <a routerLink="/needs-you" class="hidden min-h-10 min-w-10 items-center justify-center font-medium text-rose-600 hover:no-underline sm:flex md:hidden dark:text-rose-400" [attr.aria-label]="('shell.nav.needsYou' | t) + ': ' + num(shell.needsCount())">{{ num(shell.needsCount()) }}</a>
           }
-          <button type="button" class="btn min-h-10 md:hidden" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="main-nav">
+          <button type="button" class="btn min-h-10 md:hidden" [class.hidden]="remote" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="main-nav">
             {{ 'shell.menu' | t }}
           </button>
         </div>
@@ -69,8 +72,8 @@ const FRESH_MS = 60_000; // a run that ended longer ago than this is replayed hi
       </main>
       <app-quick-jump #jump />
       @if (!welcome()) {
-      <!-- under 640px: the three places a phone needs, at thumb height (docs/phone.md) -->
-      <nav class="tab-bar fixed inset-x-0 bottom-0 z-30 flex sm:hidden" [attr.aria-label]="'shell.tabsLabel' | t">
+      <!-- under 640px (the phone: 768px): the four places a phone needs, at thumb height (docs/phone.md) -->
+      <nav class="tab-bar fixed inset-x-0 bottom-0 z-30 flex" [class]="remote ? 'md:hidden' : 'sm:hidden'" [attr.aria-label]="'shell.tabsLabel' | t">
         @for (tab of tabs; track tab.path) {
           <a [routerLink]="tab.path" routerLinkActive="is-active" ariaCurrentWhenActive="page" class="tab-link">
             {{ tab.label | t }}
@@ -87,13 +90,13 @@ const FRESH_MS = 60_000; // a run that ended longer ago than this is replayed hi
           <button type="button" class="lang-btn" lang="en" dir="ltr" [attr.aria-pressed]="i18n.lang() === 'en'" (click)="setLang('en')">English</button>
           <button type="button" class="lang-btn" lang="ar" dir="rtl" [attr.aria-pressed]="i18n.lang() === 'ar'" (click)="setLang('ar')">العربية</button>
         </div>
-        @if (shell.notifySupported) {
+        @if (shell.notifySupported && !remote) {
           <label class="flex items-center gap-2" [title]="'shell.notifyTitle' | t">
             <input type="checkbox" [checked]="shell.notify()" (change)="shell.toggleNotify()"> {{ 'shell.notify' | t }}
           </label>
           @if (shell.notifyHint()) { <p class="text-amber-700 dark:text-amber-400">{{ shell.notifyHint() }}</p> }
         }
-        @if (live.connected()) { <span>{{ 'shell.connected' | t }}</span> }
+        @if (live.connected() && !remote) { <span>{{ 'shell.connected' | t }}</span> }
         <span class="flex gap-4 md:ms-auto">
           <a [href]="issue('bug')" target="_blank" rel="noopener">{{ 'shell.report' | t }}</a>
           <a [href]="issue('feature')" target="_blank" rel="noopener">{{ 'shell.suggest' | t }}</a>
@@ -113,6 +116,7 @@ export class App {
   /** First-run flow: no side nav, the page is its own guide. */
   protected readonly welcome = computed(() => this.path().startsWith('/welcome') || this.path().startsWith('/pair'));
   protected readonly menuOpen = signal(false);
+  protected readonly remote = REMOTE;
   protected readonly mac = /Mac|iPhone|iPad/.test(navigator.platform);
   protected readonly num = (n: number): string => fmtNum(localeOf(this.i18n.lang()), n);
   /** The "Setup N/4" chip on Settings, until the required steps are done. */
@@ -133,6 +137,7 @@ export class App {
     { path: '/home', label: 'shell.nav.home' },
     { path: '/needs-you', label: 'shell.nav.needsYou' },
     { path: '/jobs', label: 'shell.nav.jobs' },
+    { path: '/schedule', label: 'shell.nav.schedule' },
   ];
 
   constructor() {

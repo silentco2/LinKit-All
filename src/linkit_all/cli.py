@@ -121,11 +121,7 @@ def rc(port: Annotated[int, typer.Option(help="Local port.")] = 8765) -> None:
     import threading
 
     from linkit_all.api.app import serve as run_server
-    from linkit_all.api.devices import load_remote, save_remote
 
-    settings = get_settings()
-    load_remote(settings)
-    save_remote(settings, True, settings.phone_relay or "")  # the switch in Home > Remote control
     typer.echo(f"LinKit All is running at http://127.0.0.1:{port}/ (Ctrl+C stops it).")
     threading.Thread(target=_pair_in_terminal, args=(port,), daemon=True).start()
     run_server(port=port, open_browser=False)
@@ -146,20 +142,21 @@ def _pairing_loop(client: Any, ask: Any = input, wait: float = 1.0, tries: int =
     import httpx
     import segno
 
-    status: dict[str, Any] = {}
-    for _ in range(tries):  # the server is starting, then the tunnel reaches a relay
-        try:
-            status = client.get("/api/phone").json()
-        except httpx.HTTPError:
-            status = {}
-        if status.get("online") or status.get("error"):
-            break
-        time.sleep(wait)
-    if not status.get("online"):
-        reason = status.get("error") or "it could not reach a relay"
-        typer.echo(f"Remote control is not available: {reason}", err=True)
-        return
     while True:
+        # on each time: an unused code that ran out turns remote control off (devices.auto_off)
+        status: dict[str, Any] = {}
+        for _ in range(tries):  # the server is starting, then the tunnel reaches a relay
+            try:
+                status = client.put("/api/phone/remote", json={"enabled": True}).json()
+            except httpx.HTTPError:
+                status = {}
+            if status.get("online") or status.get("error"):
+                break
+            time.sleep(wait)
+        if not status.get("online"):
+            reason = status.get("error") or "it could not reach a relay"
+            typer.echo(f"Remote control is not available: {reason}", err=True)
+            return
         res = client.post("/api/phone/pair")
         if res.status_code != 200:
             typer.echo(f"No pairing code: {res.text}", err=True)

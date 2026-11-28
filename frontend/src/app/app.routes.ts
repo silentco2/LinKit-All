@@ -27,6 +27,7 @@ export const routes: Routes = [
   { path: 'jobs', title: 'Jobs · LinKit All', loadComponent: () => import('./pages/jobs').then((m) => m.JobsPage) },
   { path: 'home', title: 'Home · LinKit All', loadComponent: () => import('./pages/home').then((m) => m.HomePage) },
   { path: 'pair', title: 'Pair this phone · LinKit All', loadComponent: () => import('./pages/pair').then((m) => m.PairPage) },
+  { path: 'schedule', title: 'Schedule · LinKit All', loadComponent: () => import('./pages/schedule').then((m) => m.SchedulePage) },
   { path: 'needs-you', title: 'Needs you · LinKit All', loadComponent: () => import('./pages/needs-you').then((m) => m.NeedsYouPage) },
   { path: '**', redirectTo: 'home' },
 ];

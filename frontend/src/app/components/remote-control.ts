@@ -49,14 +49,17 @@ const GUIDE = 'https://linkit-all.github.io/docs/phone/';
             }
           } @else {
             <p class="text-sm text-slate-600 dark:text-slate-400">{{ 'phone.intro' | t }} <a [href]="guide" target="_blank" rel="noopener">{{ 'phone.guide' | t }}</a></p>
-            @if (s.online) {
+            @if (!s.enabled) {
+              <!-- off by itself: an unused code ran out, or no phone is paired -->
+              <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="again()">{{ 'remote.newCode' | t }}</button>
+            } @else if (s.online) {
               @if (pairing(); as p) {
                 <div class="text-center">
                   <img class="mx-auto size-56 rounded bg-white p-2" [src]="p.qr" [alt]="'phone.qrAlt' | t">
                   <p class="hint">{{ 'phone.expires' | t: { n: minutesLeft() } }}</p>
                 </div>
               } @else {
-                <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="pair()">{{ 'remote.newCode' | t }}</button>
+                <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="again()">{{ 'remote.newCode' | t }}</button>
               }
             } @else if (s.error) {
               <div class="alert alert-error" role="alert" dir="auto">{{ s.error }}</div>
@@ -79,15 +82,7 @@ const GUIDE = 'https://linkit-all.github.io/docs/phone/';
               </ul>
             </div>
 
-            <details class="text-sm">
-              <summary class="cursor-pointer">{{ 'phone.relay' | t }}</summary>
-              <input id="phone-relay" class="input mt-2" dir="ltr" placeholder="https://" [attr.aria-label]="'phone.relay' | t"
-                     [value]="relay()" (input)="relay.set(val($event))" (change)="save(true)">
-              <p class="hint">{{ 'phone.relayHint' | t }}</p>
-            </details>
-            @if (s.enabled) {
-              <button type="button" class="btn" [disabled]="busy()" (click)="turnOff()">{{ 'remote.off' | t }}</button>
-            }
+            <p class="hint">{{ 'remote.autoOff' | t }}</p>
           }
         } @else if (!error()) {
           <p class="text-sm text-slate-500">{{ 'common.loading' | t }}</p>
@@ -106,7 +101,6 @@ export class RemoteControl implements OnDestroy {
   protected readonly push = signal(false);
   protected readonly guide = GUIDE;
   protected readonly status = signal<PhoneStatus | null>(null);
-  protected readonly relay = signal('');
   protected readonly pairing = signal<PairCode | null>(null);
   protected readonly minutesLeft = signal(5);
   protected readonly busy = signal(false);
@@ -157,7 +151,6 @@ export class RemoteControl implements OnDestroy {
     try {
       const s = await this.api.get<PhoneStatus>('/phone');
       this.status.set(s);
-      if (!this.relay()) this.relay.set(s.relay);
       if (!this.box().nativeElement.open) return;
       // still connecting: look again shortly (the tunnel needs a few seconds to reach a relay)
       if (s.enabled && !s.online && !s.error) setTimeout(() => void this.load(), 2000);
@@ -167,17 +160,19 @@ export class RemoteControl implements OnDestroy {
     }
   }
 
-  protected async save(enabled: boolean): Promise<void> {
+  private async save(enabled: boolean): Promise<void> {
     await this.run(async () => {
       this.stop();
-      this.status.set(await this.api.put<PhoneStatus>('/phone/remote', { enabled, relay: this.relay().trim() }));
+      this.status.set(await this.api.put<PhoneStatus>('/phone/remote', { enabled }));
     });
     if (enabled) await this.load();
   }
 
-  protected async turnOff(): Promise<void> {
-    this.autoPair = false;
-    await this.save(false);
+  /** A new QR code, turning remote control back on first if it went off by itself. */
+  protected async again(): Promise<void> {
+    this.autoPair = true;
+    if (this.status()?.enabled) await this.pair();
+    else await this.save(true);
   }
 
   /** Show a fresh code; while it shows, look for the new phone every 3 s and hide the code once it has paired. */
@@ -224,7 +219,6 @@ export class RemoteControl implements OnDestroy {
     }
   }
 
-  protected val = (e: Event): string => (e.target as HTMLInputElement).value;
   protected checked = (e: Event): boolean => (e.target as HTMLInputElement).checked;
 }
 

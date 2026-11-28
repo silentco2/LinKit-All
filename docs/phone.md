@@ -8,7 +8,8 @@ description: "Check runs, approve jobs and answer questions from your phone, any
 LinKit All runs on your PC. Your phone can open the same app from anywhere: at home, on mobile
 data, or on another Wi-Fi. On the phone you can:
 
-- start, pause and resume a run (**Home**);
+- start a new search, or pause and resume a run (**Home**);
+- set when searches run by themselves (**Schedule**);
 - approve or reject jobs, answer questions and confirm submissions (**Needs you**);
 - look through your best 200 jobs, or search all of them (**Jobs**), and see your results (**Home**);
 - finish an application yourself with **Apply on this phone** (see below);
@@ -71,7 +72,9 @@ LinKit All never fills in forms on the phone. When you have sent it, press **I a
 On the PC, press **Remote control** on **Home**, then **Unpair** next to the phone. It loses access
 at once and stops getting notifications. A lost phone? Unpair it first.
 
-To stop all phone access, press **Turn off remote control** there.
+Remote control turns itself off when no phone is paired: when a QR code runs out without being
+used, when you unpair the last phone, and when LinKit All starts with no phone paired. Unpairing
+every phone stops all phone access.
 
 ## How it works
 
@@ -79,8 +82,8 @@ To stop all phone access, press **Turn off remote control** there.
   address, and the connection is encrypted between the two of them.
 - A phone browser cannot connect straight to a PC, so the encrypted traffic passes through a
   relay. By default these are n0's free public relays. A relay sees only encrypted data, never
-  what is in it. If you run your own [iroh relay](https://docs.iroh.computer), enter it under
-  **Remote control > Relay (advanced)**.
+  what is in it. If you run your own [iroh relay](https://docs.iroh.computer), set the environment
+  variable `LINKIT_PHONE_RELAY` to its address (starting with `https://`) before starting LinKit All.
 - Your PC only connects out. It opens no port, and LinKit runs no server.
 - Each paired phone has its own key. The PC ties the phone's pairing to that key, so a copy of
   it is useless on any other device.

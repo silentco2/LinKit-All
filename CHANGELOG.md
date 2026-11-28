@@ -9,8 +9,15 @@ All notable changes to LinKit All. Dates are release dates.
   popup that turns the tunnel on and shows the pairing QR code, with the paired phones below it.
 - New `linkit rc`: runs LinKit All in the terminal with no browser tab and prints the pairing QR
   code there.
-- On the phone, the bottom bar no longer has a Report tab (the report is on Home), and Settings
-  is no longer shown.
+- Remote control turns itself off when no phone is paired: after an unused QR code runs out, after
+  the last phone is unpaired, and at start-up with no phone. The relay field and the off button are
+  gone; a custom relay is set with `LINKIT_PHONE_RELAY`.
+- On the phone: a Schedule tab replaces Report (the report stays on Home); no Settings, no top
+  menu, no Needs you count in the header (the tab bar has it), no desktop-notification switch or
+  "Connected" note, and no LibreOffice offer (that is set up on the PC).
+- Home has a **Find new jobs** button next to the main action, so a new search can start while
+  other things wait, also from the phone.
+- The LinKit All logo is in the header, on the PC and the phone.
 
 ### Fixed
 - Jobs on the phone stayed empty with a large job list: the whole list (megabytes) had to come
