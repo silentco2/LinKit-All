@@ -23,7 +23,7 @@ from linkit_all.apply.email_verify import (
     microsoft,
 )
 from linkit_all.apply.vault import Vault
-from linkit_all.core.models import Job, JobState, Outcome
+from linkit_all.core.models import Job, JobKind, JobState, Outcome
 from linkit_all.core.search import EmailSection
 from linkit_all.core.state import set_outcome
 from linkit_all.sources.text import norm_company
@@ -104,7 +104,9 @@ def apply_replies(
     """`mails`: (when, sender, subject, text). Sets outcomes; returns counts only."""
     counts = {"read": len(mails), "rejected": 0, "interview": 0}
     with db.begin() as s:
-        rows = s.scalars(select(Job).where(Job.state == JobState.applied)).all()
+        rows = s.scalars(
+            select(Job).where(Job.kind == JobKind.job, Job.state == JobState.applied)
+        ).all()
         jobs = [Applied(j.id, j.company, j.title) for j in rows]
         by_id = {j.id: j for j in rows}
         for when, sender, subject, text in sorted(mails, key=lambda m: m[0]):
@@ -131,7 +133,9 @@ def _since(db: sessionmaker[Session]) -> datetime | None:
     with db() as s:
         stamps = [
             j.data.get("applied_at")
-            for j in s.scalars(select(Job).where(Job.state == JobState.applied))
+            for j in s.scalars(
+                select(Job).where(Job.kind == JobKind.job, Job.state == JobState.applied)
+            )
         ]
     found = [_aware(datetime.fromisoformat(a)) for a in stamps if a]
     return min(found) - timedelta(days=1) if found else None

@@ -27,7 +27,7 @@ from linkit_all.apply.email_send import (
 from linkit_all.apply.prose import clean
 from linkit_all.apply.vault import Vault
 from linkit_all.core.config import Settings
-from linkit_all.core.models import Job, JobEvent, JobState, Outcome, Profile, utcnow
+from linkit_all.core.models import Job, JobEvent, JobKind, JobState, Outcome, Profile, utcnow
 from linkit_all.core.search import SearchConfig
 from linkit_all.matching.rank import cv_text
 from linkit_all.providers.base import LLMProvider, render
@@ -58,7 +58,7 @@ def due(s: Session, days: int, now: datetime | None = None) -> list[Job]:
     now = now or utcnow()
     now = now if now.tzinfo else now.replace(tzinfo=UTC)
     out = []
-    for job in s.scalars(select(Job).where(Job.state == JobState.applied)):
+    for job in s.scalars(select(Job).where(Job.kind == JobKind.job, Job.state == JobState.applied)):
         sent = job.data.get("email_sent")
         if not isinstance(sent, dict) or not sent.get("sent_at") or job.data.get("followup_sent"):
             continue

@@ -24,7 +24,15 @@ from linkit_all.apply.email_apply import mailto_address
 from linkit_all.apply.handlers import HANDLERS
 from linkit_all.apply.runner import Applier, ApplyBlocked, _web_url
 from linkit_all.core.config import Settings
-from linkit_all.core.models import ActionItem, ActionStatus, Job, JobEvent, JobState, utcnow
+from linkit_all.core.models import (
+    ActionItem,
+    ActionStatus,
+    Job,
+    JobEvent,
+    JobKind,
+    JobState,
+    utcnow,
+)
 from linkit_all.core.search import SearchConfig
 from linkit_all.core.state import TERMINAL, transition
 from linkit_all.matching.rank import Embed
@@ -78,7 +86,7 @@ def pick(
     with db() as s:
         if ids:
             return [j.id for j in s.scalars(select(Job).where(Job.id.in_(ids)))]
-        query = select(Job).where(Job.state.in_(_STATES), not_trash())
+        query = select(Job).where(Job.state.in_(_STATES), not_trash(JobKind.job))
         if fresh:
             tried = select(JobEvent.job_id).where(JobEvent.code == "probe")
             query = query.where(Job.id.not_in(tried))

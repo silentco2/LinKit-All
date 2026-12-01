@@ -35,6 +35,7 @@ from linkit_all.core.models import (
     ActionStatus,
     Job,
     JobEvent,
+    JobKind,
     JobState,
     Profile,
     VaultMeta,
@@ -374,6 +375,14 @@ def test_missing_vault_parks_needs_vault(make: Any, smtp: type[FakeSMTP]) -> Non
     assert env.apply(env.job()).status == "needs_user"
     item = env.item()
     assert item is not None and item.code == "needs_vault" and smtp.instances == []
+
+
+def test_pick_jobs_never_takes_a_gig(make: Any) -> None:
+    env: Env = make(live=True)
+    job, gig = env.job(n=1), env.job(n=2)
+    with env.db.begin() as s:
+        s.get_one(Job, gig).kind = JobKind.gig  # the user always sends a proposal by hand
+    assert env.applier.pick_jobs() == [job]
 
 
 def test_pick_jobs_takes_mailto_and_respects_the_daily_cap(make: Any) -> None:

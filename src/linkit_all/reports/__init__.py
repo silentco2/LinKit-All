@@ -14,7 +14,7 @@ import pymupdf
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from linkit_all.core.models import Job, JobEvent, JobState, Outcome, Run, utcnow
+from linkit_all.core.models import Job, JobEvent, JobKind, JobState, Outcome, Run, utcnow
 from linkit_all.matching.trash import visible
 
 # Job states at or past each funnel step.
@@ -34,8 +34,10 @@ def _midnight(d: date) -> datetime:
     return datetime.combine(d, datetime.min.time())
 
 
-def _conds(run_id: int | None, since: date | None) -> list[ColumnElement[bool]]:
-    conds: list[ColumnElement[bool]] = []
+def _conds(
+    run_id: int | None, since: date | None, kind: JobKind = JobKind.job
+) -> list[ColumnElement[bool]]:
+    conds: list[ColumnElement[bool]] = [Job.kind == kind]  # jobs and gigs never mix
     if run_id is not None:
         conds.append(Job.run_id == run_id)
     if since is not None:
@@ -66,7 +68,7 @@ def _grouped(
     return out[:limit]
 
 
-def _per_run(s: Session, since: date | None) -> list[dict[str, Any]]:
+def _per_run(s: Session, since: date | None, kind: JobKind) -> list[dict[str, Any]]:
     q = select(Run).order_by(Run.id.desc()).limit(50)
     if since is not None:
         q = q.where(Run.started_at >= _midnight(since))
@@ -75,7 +77,7 @@ def _per_run(s: Session, since: date | None) -> list[dict[str, Any]]:
     counts: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for run_id, state, n in s.execute(
         select(Job.run_id, Job.state, func.count())
-        .where(Job.run_id.in_(ids))
+        .where(Job.run_id.in_(ids), Job.kind == kind)
         .group_by(Job.run_id, Job.state)
     ):
         if run_id is not None:
@@ -92,18 +94,21 @@ def _per_run(s: Session, since: date | None) -> list[dict[str, Any]]:
     ]
 
 
-def _over_time(s: Session, run_id: int | None, since: date | None) -> list[dict[str, Any]]:
+def _over_time(
+    s: Session, run_id: int | None, since: date | None, kind: JobKind
+) -> list[dict[str, Any]]:
     today = utcnow().date()
     first = today - timedelta(days=OVER_TIME_DAYS - 1)
     if since:
         first = max(since, first)
     q: Select[Any] = (
         select(func.date(JobEvent.at), JobEvent.to_state, func.count())
-        .where(JobEvent.to_state.in_(OUTCOMES), JobEvent.at >= _midnight(first))
+        .join(Job, Job.id == JobEvent.job_id)
+        .where(JobEvent.to_state.in_(OUTCOMES), JobEvent.at >= _midnight(first), Job.kind == kind)
         .group_by(func.date(JobEvent.at), JobEvent.to_state)
     )
     if run_id is not None:
-        q = q.join(Job, Job.id == JobEvent.job_id).where(Job.run_id == run_id)
+        q = q.where(Job.run_id == run_id)
     days: dict[str, dict[str, int]] = {}
     for i in range((today - first).days + 1):
         days[(first + timedelta(days=i)).isoformat()] = {str(o): 0 for o in OUTCOMES}
@@ -148,16 +153,19 @@ def _calibration(s: Session, conds: Sequence[ColumnElement[bool]]) -> dict[str, 
 
 
 def build_report(
-    s: Session, run_id: int | None = None, since: date | None = None
+    s: Session,
+    run_id: int | None = None,
+    since: date | None = None,
+    kind: JobKind = JobKind.job,
 ) -> dict[str, Any]:
-    conds = _conds(run_id, since)
+    conds = _conds(run_id, since, kind)
     states = dict(
         s.execute(select(Job.state, func.count()).where(*conds).group_by(Job.state)).all()
     )
     tiers = dict(
         s.execute(
             select(Job.tier, func.count())
-            .where(Job.tier.is_not(None), visible(), *conds)
+            .where(Job.tier.is_not(None), visible(kind), *conds)
             .group_by(Job.tier)
         ).all()
     )
@@ -186,8 +194,8 @@ def build_report(
             "ats": _grouped(s, Job.ats, conds, None),
         },
         "per_board": _grouped(s, Job.company, conds, BOARD_LIMIT),
-        "per_run": _per_run(s, since),
-        "over_time": _over_time(s, run_id, since),
+        "per_run": _per_run(s, since, kind),
+        "over_time": _over_time(s, run_id, since, kind),
         "calibration": _calibration(s, conds),
         "filter": {"run_id": run_id, "since": since.isoformat() if since else None},
     }

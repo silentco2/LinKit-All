@@ -17,7 +17,7 @@ from linkit_all.core.config import Settings, get_settings
 from linkit_all.core.db import init_db
 from linkit_all.core.lo_install import install_libreoffice as install_libreoffice_bundle
 from linkit_all.core.log import setup_logging
-from linkit_all.core.models import Job
+from linkit_all.core.models import Job, JobKind
 from linkit_all.core.profile import ProfileIn, import_profile
 from linkit_all.core.runs import current_run
 from linkit_all.core.search import import_search
@@ -439,13 +439,19 @@ def run_score(provider: ProviderOpt = None, model: ModelOpt = None) -> None:
 
 
 @app.command()
-def status() -> None:
-    """Job counts by pipeline state and tier."""
+def status(
+    kind: Annotated[JobKind, typer.Option(help="job | gig")] = JobKind.job,
+) -> None:
+    """Job (or gig) counts by pipeline state and tier."""
     db = init_db(get_settings().db_path)
     with db() as s:
-        by_state = s.execute(select(Job.state, func.count()).group_by(Job.state)).all()
+        by_state = s.execute(
+            select(Job.state, func.count()).where(Job.kind == kind).group_by(Job.state)
+        ).all()
         by_tier = s.execute(
-            select(Job.tier, func.count()).where(Job.tier.is_not(None)).group_by(Job.tier)
+            select(Job.tier, func.count())
+            .where(Job.kind == kind, Job.tier.is_not(None))
+            .group_by(Job.tier)
         ).all()
     for state, n in sorted(by_state, key=lambda r: -r[1]):
         typer.echo(f"{state:<16} {n}")
@@ -458,10 +464,11 @@ def jobs(
     tier: Annotated[str | None, typer.Option(help="high | mid | low")] = None,
     state: Annotated[str | None, typer.Option(help="e.g. ranked, awaiting_review")] = None,
     limit: Annotated[int, typer.Option(help="Rows to show.")] = 20,
+    kind: Annotated[JobKind, typer.Option(help="job | gig")] = JobKind.job,
 ) -> None:
-    """List jobs, best first."""
+    """List jobs (or gigs), best first."""
     db = init_db(get_settings().db_path)
-    query = select(Job)
+    query = select(Job).where(Job.kind == kind)
     if tier:
         query = query.where(Job.tier == tier)
     if state:

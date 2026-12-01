@@ -52,6 +52,7 @@ from linkit_all.core.models import (
     AnswerEntry,
     Job,
     JobEvent,
+    JobKind,
     JobState,
     Outcome,
     Profile,
@@ -210,13 +211,19 @@ def status(request: Request) -> dict[str, Any]:
     vault = _vault(request)
     with db() as s:
         states = dict(
-            s.execute(select(Job.state, func.count()).where(not_trash()).group_by(Job.state)).all()
+            s.execute(
+                select(Job.state, func.count()).where(not_trash(JobKind.job)).group_by(Job.state)
+            ).all()
         )
         practiced = s.scalar(
-            select(func.count()).where(Job.data["dry_run_at"].as_string().is_not(None))
+            select(func.count()).where(
+                Job.kind == JobKind.job, Job.data["dry_run_at"].as_string().is_not(None)
+            )
         )
         queue = s.scalars(
-            select(Job).where(Job.state.in_([JobState.queued_apply, JobState.tailored]))
+            select(Job).where(
+                Job.kind == JobKind.job, Job.state.in_([JobState.queued_apply, JobState.tailored])
+            )
         )
         apply_cfg = (cfg or SearchConfig()).apply
         ready = sum(is_pickable(j, apply_cfg.generic_agent, apply_cfg.live) for j in queue)
@@ -905,8 +912,9 @@ def list_jobs(
     q: str | None = None,
     applied: bool = False,  # quick jump: applied jobs too (the trash stays hidden)
     limit: int | None = Query(None, ge=1, le=200),
+    kind: JobKind = JobKind.job,  # the Jobs or the Gigs workspace
 ) -> list[dict[str, Any]]:
-    query = select(Job).where(not_trash() if applied else visible())
+    query = select(Job).where(not_trash(kind) if applied else visible(kind))
     if state:
         query = query.where(Job.state == state)
     if tier:
@@ -949,7 +957,9 @@ def _applied_before(s: Session, company: str, exclude: int | None = None) -> lis
     key = norm_company(company)
     if key == UNKNOWN:
         return []
-    applied = select(Job).where(Job.state == JobState.applied, Job.id != (exclude or 0))
+    applied = select(Job).where(
+        Job.kind == JobKind.job, Job.state == JobState.applied, Job.id != (exclude or 0)
+    )
     jobs = [j for j in s.scalars(applied) if norm_company(j.company) == key]
     when = {
         job_id: at
@@ -1133,7 +1143,9 @@ def filter_ghost(request: Request, body: GhostFilter) -> dict[str, int]:
     """Filter out (or skip, where filtering is not allowed) jobs at or above a ghost score."""
     count = 0
     with _db(request).begin() as s:
-        for job in s.scalars(select(Job).where(Job.state.in_(GHOST_FILTERABLE))):
+        for job in s.scalars(
+            select(Job).where(Job.kind == JobKind.job, Job.state.in_(GHOST_FILTERABLE))
+        ):
             ghost = ((job.data.get("trust") or {}).get("ghost") or {}).get("score")
             if ghost is None or ghost < body.threshold:
                 continue
@@ -1191,10 +1203,13 @@ async def cancel_run(request: Request) -> dict[str, bool]:
 
 @router.get("/report")
 def report(
-    request: Request, run_id: int | None = None, since: date | None = None
+    request: Request,
+    run_id: int | None = None,
+    since: date | None = None,
+    kind: JobKind = JobKind.job,
 ) -> dict[str, Any]:
     with _db(request)() as s:
-        return build_report(s, run_id, since)
+        return build_report(s, run_id, since, kind)
 
 
 def _attachment(body: str | bytes, media_type: str, filename: str) -> Response:

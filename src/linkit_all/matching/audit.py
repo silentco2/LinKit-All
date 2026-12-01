@@ -9,7 +9,7 @@ from statistics import mean
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from linkit_all.core.models import Job, JobEvent, JobState
+from linkit_all.core.models import Job, JobEvent, JobKind, JobState
 from linkit_all.core.search import SearchConfig
 from linkit_all.matching.reasons import job_reason
 from linkit_all.sources.ats_detector import detect
@@ -34,7 +34,7 @@ def filter_audit(s: Session, cfg: SearchConfig) -> list[WordStats]:
     f = cfg.filters
     stats = [WordStats(w, "include") for w in f.title_include]
     stats += [WordStats(w, "exclude") for w in f.title_exclude]
-    for title, score in s.execute(select(Job.title, Job.score)):
+    for title, score in s.execute(select(Job.title, Job.score).where(Job.kind == JobKind.job)):
         low = title.lower()
         for st in stats:
             if st.word.lower() in low:
