@@ -10,7 +10,15 @@ from rapidfuzz import fuzz
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from linkit_all.core.models import Job, JobEvent, JobSighting, JobState, SourceCheckpoint
+from linkit_all.core.models import (
+    Gig,
+    Job,
+    JobEvent,
+    JobKind,
+    JobSighting,
+    JobState,
+    SourceCheckpoint,
+)
 from linkit_all.sources.ats_detector import detect
 from linkit_all.sources.base import JobStub, Source
 from linkit_all.sources.text import job_hash, norm, norm_company, normalize_url, title_key
@@ -176,6 +184,8 @@ def store_page(
                 ats=st.ats,
                 dedupe_hash=h,
                 data=_apply_data(st),
+                kind=JobKind.gig if st.gig else JobKind.job,
+                gig=Gig(**st.gig.model_dump()) if st.gig else None,
             )
             s.add(job)
             s.flush()  # the id lets a later, better duplicate find this row

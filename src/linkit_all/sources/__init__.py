@@ -45,6 +45,7 @@ PACKAGES = (
     "linkit_all.sources.boards",
     "linkit_all.sources.companies",
     "linkit_all.sources.linkedin_posts",
+    "linkit_all.sources.gigs",
 )
 
 

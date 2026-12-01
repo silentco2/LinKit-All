@@ -14,13 +14,29 @@ from linkit_all.sources.http import Http
 
 Remote = Literal["remote", "hybrid", "onsite"]
 SourceKind = Literal[
-    "ats", "aggregator", "board", "company", "jobspy", "regional", "careers", "telegram"
+    "ats", "aggregator", "board", "company", "jobspy", "regional", "careers", "telegram", "gig"
 ]
 # Kinds the user switches on by name in `sources.enabled`. The others are driven by something
 # else: the company list (ats, careers) or their own lists `sources.jobspy` / `sources.regional`.
 OPT_IN_KINDS: frozenset[str] = frozenset({"aggregator", "board", "company", "telegram"})
 # Default longest wait for one page. A safety net against a true hang, not a speed limit.
 PAGE_TIMEOUT = 900.0
+
+
+class GigInfo(BaseModel):
+    """What a gig site shows beside the text; stored as the job's `gigs` row (core/models.Gig)."""
+
+    budget_min: float | None = None
+    budget_max: float | None = None
+    currency: str | None = None
+    pay: Literal["fixed", "hourly"] | None = None
+    duration: str = ""
+    proposals: int | None = None
+    client_country: str | None = None
+    client_rating: float | None = None
+    client_spend: float | None = None
+    skills: list[str] = []
+    language: str | None = None
 
 
 class JobStub(BaseModel):
@@ -39,6 +55,7 @@ class JobStub(BaseModel):
     salary_currency: str | None = None
     salary_interval: str | None = None  # year, month, hour...
     extra: dict[str, Any] = {}
+    gig: GigInfo | None = None  # set by gig sources: the row is stored as kind = gig
 
 
 @dataclass(frozen=True)
@@ -76,7 +93,9 @@ class Source(ABC):
 
     def is_enabled(self, cfg: SearchConfig) -> bool:
         """Should discovery ask this source for tasks? Opt-in kinds need `sources.enabled`;
-        the rest decide in `tasks()` from their own config."""
+        the rest decide in `tasks()` from their own config. Gig sites: `gig_search.platforms`."""
+        if self.kind == "gig":
+            return self.name in cfg.gig_search.platforms
         return self.kind not in OPT_IN_KINDS or self.default_on or self.name in cfg.sources.enabled
 
     def page_timeout(self, task: Task) -> float:
