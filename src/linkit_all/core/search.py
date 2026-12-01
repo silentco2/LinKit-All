@@ -389,6 +389,9 @@ class GigSearchSection(BaseModel):
     pay: list[Literal["fixed", "hourly"]] = ["fixed", "hourly"]
     languages: list[str] = Field(default_factory=lambda: ["en", "ar"])  # ISO 639-1 of the gig
     platforms: list[GigPlatform] = []  # none = the Gigs workspace is off
+    max_proposals: int = Field(0, ge=0)  # skip gigs with more bids than this (0 = any)
+    block_client_countries: list[str] = []  # clients from these countries are skipped
+    min_rank: float = Field(0.3, ge=0, le=1)  # local match below this: low, no AI spent
 
 
 class SearchConfig(BaseModel):

@@ -174,20 +174,29 @@ async def _run_stage(
             else:
                 stats = {"enriched": await enrich(db, Http(client), registry(keys=keys))}
     elif stage == "rank":
+        from linkit_all.matching.gigs import rank_gigs
         from linkit_all.matching.rank import rank_jobs
 
         embedder = await _get_embedder(settings)
         try:
             stats = await asyncio.to_thread(rank_jobs, db, cfg, embedder, settings.data_dir)
+            gigs = await asyncio.to_thread(rank_gigs, db, cfg, embedder, settings.data_dir)
+            stats = {**stats, "gigs": gigs} if any(gigs.values()) else stats
         except ValueError as e:
             raise PipelineError(str(e)) from e
     elif stage == "score":
+        from linkit_all.matching.gigs import score_gigs
         from linkit_all.matching.score import score_jobs
         from linkit_all.providers import ProviderError, get_provider
 
         try:
             provider = get_provider(ai_settings(settings, cfg, ai_override), cache=db)
             stats = await score_jobs(db, cfg, provider, run_id)
+            with db() as s:  # a usage limit paused the run: gigs wait for the resume too
+                paused = s.get_one(Run, run_id).status == RunStatus.paused
+            if not paused:
+                gigs = await score_gigs(db, cfg, provider, run_id)
+                stats = {**stats, "gigs": gigs} if any(gigs.values()) else stats
         except UsageLimitError:
             raise
         except (ValueError, ProviderError) as e:
