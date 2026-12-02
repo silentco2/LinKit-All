@@ -47,7 +47,7 @@ def crawl(
 
 def test_gig_sources_register_and_follow_gig_search_platforms() -> None:
     found = {n: s for n, s in registry().items() if s.kind == "gig"}
-    assert set(found) == {"mostaql", "freelancer", "khamsat"}
+    assert set(found) == {"mostaql", "freelancer", "khamsat", "ureed", "bahr"}
     cfg = SearchConfig()
     cfg.sources.enabled = ["mostaql"]  # the job sources list does not switch gig sites on
     assert not any(s.is_enabled(cfg) for s in found.values())

@@ -6,15 +6,28 @@
 const DEFAULT_PORT = 8765;
 const FOLLOW_MS = 30 * 60 * 1000;  // a job stays with its tab (and tabs it opens) this long
 const MENU = 'linkit-fill';
+const GIG_MENU = 'linkit-gig';
+// Gig sites (sources/gigs/page.py SITES): "Save this gig" reads the open page, e.g. Upwork, which
+// the app never opens itself.
+const GIG_PAGES = ['upwork.com', 'freelancer.com', 'mostaql.com', 'khamsat.com', 'ureed.com', 'bahr.sa']
+  .flatMap((h) => [`https://${h}/*`, `https://*.${h}/*`]);
 let hostCache = { at: 0, hosts: [] };
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
-    id: MENU,
-    title: 'Fill with LinKit',
-    contexts: ['page', 'editable', 'frame', 'selection', 'link'],
-    documentUrlPatterns: ['https://*/*', 'http://*/*'],
-  }));
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: MENU,
+      title: 'Fill with LinKit',
+      contexts: ['page', 'editable', 'frame', 'selection', 'link'],
+      documentUrlPatterns: ['https://*/*', 'http://*/*'],
+    });
+    chrome.contextMenus.create({
+      id: GIG_MENU,
+      title: 'Save this gig to LinKit',
+      contexts: ['page', 'selection'],
+      documentUrlPatterns: GIG_PAGES,
+    });
+  });
 });
 
 // Tab -> job, so pressing Apply on LinkedIn and landing on the employer's site (same tab or a new
@@ -116,8 +129,24 @@ async function fillTab(tab, all) {
   }
 }
 
+// The open gig page goes to the app as text; it is rated on the next run. Nothing is clicked.
+async function saveGig(tab) {
+  try {
+    const res = await call('/api/assist/gigs', json(await pageOf(tab)));
+    const r = res ? await res.json() : null;
+    const text = !r ? 'LinKit All did not answer.'
+      : r.status === 'added' ? `Saved to LinKit: ${r.title}. It is rated on the next run.`
+      : `Already in LinKit: ${r.title}.`;
+    await tell(tab.id, { type: 'say', text });
+  } catch (e) {
+    await tell(tab.id, { type: 'say', text: String(e.message || e) });
+  }
+}
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === MENU && tab && tab.id !== undefined) fillTab(tab, true);
+  if (!tab || tab.id === undefined) return;
+  if (info.menuItemId === MENU) fillTab(tab, true);
+  else if (info.menuItemId === GIG_MENU) saveGig(tab);
 });
 
 async function handle(msg, sender) {

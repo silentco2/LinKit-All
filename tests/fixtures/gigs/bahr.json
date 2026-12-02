@@ -1,0 +1,189 @@
+{
+ "data": {
+  "recruitments": [
+   {
+    "id": "01a22da2-a1d5-7375-af61-253bfe54968f",
+    "status": "Open",
+    "lifecycleStatus": "Pending",
+    "description": "# المتطلبات\n- خبرة في المبيعات أو تطوير الأعمال.\n- مهارات التواصل والإقناع والتفاوض.\n- إجادة اللغة العربية والإنجليزية.\n- يفضل وجود خبرة في مبيعات الشركات (B2B) أو قطاع الفعاليات.\n\n# تفاصيل العمل\n- *نوع التعاقد:* دوام كامل\n- *طبيعة العمل:* عن بُعد، مع حضور الاجتماعات عند الحاجة.\n- *ساعات العمل:* 8 ساعات يوميًا، 5 أيام أسبوعيًا، ضمن الفترة من 10 صباحًا إلى 6 مساءً.\n- *مدة التعاقد:* شهر قابلة للتجدي",
+    "jobPosition": null,
+    "jobPositionOther": "أخصائي مبيعات",
+    "numberOfJobs": 1,
+    "acceptedProposals": 0,
+    "budget": 1500,
+    "skills": [
+     {
+      "id": "01a19b5c-6cd1-70db-ad4f-b02d6da4b2a3",
+      "nameEn": "Exhibition and Event Management",
+      "nameAr": "تنظيم المعارض والفعاليات"
+     }
+    ],
+    "createdAt": "2026-11-30 18:06:02",
+    "startDate": null,
+    "finishDate": null,
+    "scheduledStartDate": "2026-12-06 00:00:00",
+    "scheduledFinishDate": "2027-01-06 00:00:00",
+    "seasonalProjectType": "Scheduled",
+    "project": {
+     "id": "01a22da2-a1c1-7e89-a110-a0e3f779ce45",
+     "status": "Open",
+     "type": "Seasonal",
+     "title": "استقطاب المنظمين والموردين",
+     "description": "- استقطاب الشركات والموردين ومنظمي الفعاليات.\n- التواصل مع العملاء وعقد الاجتماعات التعريفية.\n- متابعة تسجيل العملاء وتنشيط استخدام المنصة.\n- تنفيذ حملات المبيعات والتسويق المباشر.\n- متابعة الفرص التجارية وتحقيق المستهدفات البيعية.\n- إعداد تقارير الأداء الأسبوعية.",
+     "freelancersToHire": 1,
+     "category": {
+      "id": "0190c21f-f7cc-75f2-aef3-6d0209e09391",
+      "nameEn": "Sales and Marketing",
+      "nameAr": "التسويق و المبيعات",
+      "image": null,
+      "icon": null
+     },
+     "partner": {
+      "id": "019305ee-a962-7438-b1b5-410082f7095a",
+      "name": "Bahr",
+      "nameAr": "Kawadir",
+      "shortcut": "bahr-default",
+      "primaryBrandColor": null,
+      "secondaryBrandColor": null
+     },
+     "createdAt": "2026-11-30 18:06:02",
+     "publishDate": "2026-12-01 04:07:17",
+     "projectDeadline": null,
+     "managedExternally": false,
+     "isBudgetVisible": true
+    },
+    "workLocation": {
+     "workLocation": "Remote",
+     "workLocationAdditionalInfo": null,
+     "workLocationRegion": null,
+     "workLocationCity": null,
+     "remoteWorkDays": null,
+     "onSiteWorkDays": null,
+     "workLocationUrl": null
+    },
+    "numberOfPaymentPeriods": 1,
+    "paymentStructure": null,
+    "milestonesAdditionalInfo": null,
+    "recruitmentMilestones": []
+   },
+   {
+    "id": "01a22c82-d209-781a-b2dc-e1919e1d0c02",
+    "status": "Open",
+    "lifecycleStatus": "Pending",
+    "description": null,
+    "jobPosition": null,
+    "jobPositionOther": "ايدتر",
+    "numberOfJobs": 1,
+    "acceptedProposals": 0,
+    "budget": null,
+    "skills": [],
+    "createdAt": "2026-11-30 12:51:40",
+    "startDate": null,
+    "finishDate": null,
+    "scheduledStartDate": null,
+    "scheduledFinishDate": null,
+    "seasonalProjectType": null,
+    "project": {
+     "id": "01a22c82-d202-7867-86e2-99de2d40e488",
+     "status": "Open",
+     "type": "Regular",
+     "title": "مطلوب مونتير محترف لمونتاج فديوهات اليتيوب",
+     "description": "أبحث عن مونتير محترف لديه خبرة في مونتاج فيديوهات اليوتيوب الطويلة، ويملك حسًا إبداعيًا في صناعة المحتوى القصصي والوثائقي.\n\nأحتاج شخصًا لديه خبرة في صناعة الـ Hook (المقدمة الجاذبة) للفيديو، ويعرف كيف يشد انتباه المشاهد من الثواني الأولى، وكيف يوظف المونتاج والمؤثرات الصوتية والبصرية والموسيقى لنقل المشاعر وبناء الحماس والفضول لدى المشاهد.\n\nالمتطلبات:\n\n* خبرة سابقة في مونتاج فيديوهات يوتيوب الطويل",
+     "freelancersToHire": 1,
+     "category": {
+      "id": "0190c21f-f7cd-7c9e-b4e5-01b4218106e3",
+      "nameEn": "Video & Photography - Other",
+      "nameAr": "الفيديو و التصوير - أخرى",
+      "image": null,
+      "icon": null
+     },
+     "partner": {
+      "id": "019305ee-a962-7438-b1b5-410082f7095a",
+      "name": "Bahr",
+      "nameAr": "Kawadir",
+      "shortcut": "bahr-default",
+      "primaryBrandColor": null,
+      "secondaryBrandColor": null
+     },
+     "createdAt": "2026-11-30 12:51:40",
+     "publishDate": "2026-12-01 04:06:24",
+     "projectDeadline": "2026-12-05 00:00:00",
+     "managedExternally": false,
+     "isBudgetVisible": true
+    },
+    "workLocation": {
+     "workLocation": "Remote",
+     "workLocationAdditionalInfo": null,
+     "workLocationRegion": null,
+     "workLocationCity": null,
+     "remoteWorkDays": null,
+     "onSiteWorkDays": null,
+     "workLocationUrl": null
+    },
+    "numberOfPaymentPeriods": 1,
+    "paymentStructure": "Single payment",
+    "milestonesAdditionalInfo": null,
+    "recruitmentMilestones": []
+   },
+   {
+    "id": "01a22cdf-30bd-74a4-8a7d-65219f38fe86",
+    "status": "Open",
+    "lifecycleStatus": "Pending",
+    "description": null,
+    "jobPosition": null,
+    "jobPositionOther": "اخر",
+    "numberOfJobs": 1,
+    "acceptedProposals": 0,
+    "budget": null,
+    "skills": [],
+    "createdAt": "2026-11-30 14:32:34",
+    "startDate": null,
+    "finishDate": null,
+    "scheduledStartDate": null,
+    "scheduledFinishDate": null,
+    "seasonalProjectType": null,
+    "project": {
+     "id": "01a22cdf-30b2-79bd-a08b-18bb949702bb",
+     "status": "Open",
+     "type": "Regular",
+     "title": "فرصة تعاون | صانع محتوى لمتجر متخصص في القهوة",
+     "description": "☕ فرصة تعاون | صانع محتوى لمتجر متخصص في القهوة\n\nنبحث عن صانع محتوى سعودي لديه شغف بالتصوير والتقديم أمام الكاميرا، ليكون الوجه الإعلامي وصانع المحتوى الخاص بمتجرنا المتخصص في محامص القهوة والمحاصيل المختصة.\n\n🎯 طبيعة العمل\n\n* تصوير وتقديم مقاطع الفيديو الخاصة بالمتجر.\n* الظهور أمام الكاميرا والتحدث بصوت واضح وجذاب.\n* تقديم المنتجات والتعريف بها بأسلوب عفوي واحترافي.\n* تمثيل المتجر والظهور كصانع مح",
+     "freelancersToHire": 1,
+     "category": {
+      "id": "0190c21f-f7cc-75f2-aef3-6d021587621e",
+      "nameEn": "Social Media",
+      "nameAr": "التواصل الاجتماعي",
+      "image": null,
+      "icon": null
+     },
+     "partner": {
+      "id": "019305ee-a962-7438-b1b5-410082f7095a",
+      "name": "Bahr",
+      "nameAr": "Kawadir",
+      "shortcut": "bahr-default",
+      "primaryBrandColor": null,
+      "secondaryBrandColor": null
+     },
+     "createdAt": "2026-11-30 14:32:34",
+     "publishDate": "2026-12-01 00:41:56",
+     "projectDeadline": "2027-01-31 00:00:00",
+     "managedExternally": false,
+     "isBudgetVisible": true
+    },
+    "workLocation": {
+     "workLocation": "Remote",
+     "workLocationAdditionalInfo": null,
+     "workLocationRegion": null,
+     "workLocationCity": null,
+     "remoteWorkDays": null,
+     "onSiteWorkDays": null,
+     "workLocationUrl": null
+    },
+    "numberOfPaymentPeriods": 1,
+    "paymentStructure": "Single payment",
+    "milestonesAdditionalInfo": null,
+    "recruitmentMilestones": []
+   }
+  ]
+ }
+}

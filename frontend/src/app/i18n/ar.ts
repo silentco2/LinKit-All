@@ -1746,4 +1746,11 @@ export const ar: Record<string, string> = {
   'settings.gigs.rate': 'أجرك',
   'settings.gigs.rateHint': 'يُملأ هذا السعر في المشاريع بالساعة. بدون أجر يبقى السعر فارغًا؛ لا يخمّن LinKit سعرًا أبدًا.',
   'settings.gigs.rateLabel': 'في الساعة',
+  'source.ureed': 'يورد',
+  'source.bahr': 'بحر',
+  'source.upwork': 'Upwork',
+  'settings.gigs.site.ureed': 'يورد',
+  'settings.gigs.site.bahr': 'بحر (السعودية)',
+  'settings.gigs.upwork': 'لا يبحث LinKit في Upwork أو أي موقع يتطلب تسجيل دخولك. افتح المشروع هناك، وانقر بزر الفأرة الأيمن واختر «Save this gig to LinKit» (إضافة LinKit)؛ يُقيَّم في التشغيل التالي.',
+  'park.gig_saved': 'حفظت هذا المشروع من صفحته',
 };

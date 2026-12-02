@@ -1598,4 +1598,11 @@ export const en: Record<string, string> = {
   'settings.gigs.rate': 'Your rate',
   'settings.gigs.rateHint': 'Hourly gigs get this bid filled in. Without a rate the bid stays empty; LinKit never guesses a price.',
   'settings.gigs.rateLabel': 'Per hour',
+  'source.ureed': 'Ureed',
+  'source.bahr': 'Bahr',
+  'source.upwork': 'Upwork',
+  'settings.gigs.site.ureed': 'Ureed',
+  'settings.gigs.site.bahr': 'Bahr (Saudi)',
+  'settings.gigs.upwork': 'Upwork and other sites that need you signed in are never searched. Open a gig there, right-click and pick "Save this gig to LinKit" (the LinKit extension); it is rated on the next run.',
+  'park.gig_saved': 'You saved this gig from its page',
 };

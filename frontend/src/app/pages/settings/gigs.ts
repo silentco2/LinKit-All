@@ -5,8 +5,8 @@ import { GigPlatform } from '../../types';
 import { Field } from './saved';
 import { SettingsStore } from './store';
 
-/** The gig sites with a reader today (sources/gigs); Upwork, Ureed and Bahr come later. */
-const PLATFORMS: GigPlatform[] = ['mostaql', 'khamsat', 'freelancer'];
+/** The gig sites LinKit searches (sources/gigs). Upwork needs sign-in: it is never searched; gigs come from pages you save. */
+const PLATFORMS: GigPlatform[] = ['mostaql', 'khamsat', 'freelancer', 'ureed', 'bahr'];
 
 /** Settings > Gigs: which sites, what gigs to skip, and the rate proposals bid with. Everything saves as you edit. */
 @Component({
@@ -26,6 +26,7 @@ const PLATFORMS: GigPlatform[] = ['mostaql', 'khamsat', 'freelancer'];
             }
           </div>
         </app-field>
+        <p class="hint !mt-0">{{ 'settings.gigs.upwork' | t }}</p>
         <app-field key="gig_search.skills" for="gig-skills" [label]="'settings.gigs.skills' | t" [hint]="'settings.gigs.skillsHint' | t">
           <app-tag-input inputId="gig-skills" [values]="gs().skills" (changed)="store.update('gig_search.skills', $event)" />
         </app-field>
