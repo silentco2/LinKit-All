@@ -12,7 +12,7 @@ from loguru import logger
 from sqlalchemy.orm import Session, sessionmaker
 
 from linkit_all.api.assist import router as assist_router
-from linkit_all.api.devices import device_id, load_remote
+from linkit_all.api.devices import device_id, load_remote, resume_remote
 from linkit_all.api.devices import router as phone_router
 from linkit_all.api.events import EventBus
 from linkit_all.api.push import router as push_router
@@ -53,11 +53,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             keep_backing_up(app.state.db, settings.db_path, settings.data_dir)
         )
         push = asyncio.create_task(watch_for_push(app.state.bus, app.state.db, settings))
-        # the phone tunnel connects in the background: the PC's own UI never waits for it
-        phone = asyncio.create_task(app.state.tunnel.start()) if settings.remote_enabled else None
+        # the phone tunnel connects in the background (the PC's own UI never waits for it), and
+        # only when a phone is paired: remote control is off without one
+        phone = asyncio.create_task(resume_remote(app)) if settings.remote_enabled else None
         yield
         if phone is not None:
             phone.cancel()
+        if getattr(app.state, "off_task", None) is not None:
+            app.state.off_task.cancel()
         await app.state.tunnel.stop()
         push.cancel()
         backups.cancel()

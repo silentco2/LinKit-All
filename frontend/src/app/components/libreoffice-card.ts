@@ -3,6 +3,7 @@ import { Api, ApiError } from '../api';
 import { I18n, TPipe } from '../i18n';
 import { fmtNum, localeOf } from '../locale';
 import { SettingsStore } from '../pages/settings/store';
+import { REMOTE } from '../remote';
 import { Shell } from '../shell';
 import { LibreOfficeStatus, SearchConfig } from '../types';
 
@@ -97,7 +98,8 @@ export class LibreOffice {
   selector: 'app-libreoffice-card',
   imports: [TPipe],
   template: `
-    @if (lo.info(); as info) {
+    <!-- not on the phone: installing LibreOffice is the PC's job -->
+    @if (!remote) { @if (lo.info(); as info) {
       @if (info.installed) {
         @if (lo.justInstalled()) { <div class="alert alert-ok" role="status">{{ 'lo.installed' | t }}</div> }
       } @else if (lo.tailor() === false) {
@@ -125,18 +127,19 @@ export class LibreOffice {
           @if (info.error || lo.error(); as err) { <p class="text-sm font-medium" role="alert" dir="auto">{{ err }}</p> }
         </div>
       }
-    }
+    } }
   `,
 })
 export class LibreOfficeCard implements OnInit {
   protected readonly lo = inject(LibreOffice);
   private readonly i18n = inject(I18n);
+  protected readonly remote = REMOTE;
   protected readonly checking = signal(false);
   protected readonly notFound = signal(false);
   protected readonly pct = computed(() => fmtNum(localeOf(this.i18n.lang()), this.lo.info()?.progress ?? 0, { style: 'percent' }));
 
   ngOnInit(): void {
-    void this.lo.load();
+    if (!REMOTE) void this.lo.load();
   }
 
   protected async check(): Promise<void> {

@@ -1,12 +1,13 @@
 """Paired phones (CLAUDE.md §7 Phone, docs/phone.md).
 
-Settings > Phone on the PC turns on the tunnel (api/tunnel.py) and makes a one-time code
-(5 minutes), shown as a QR code: a linkit-all.github.io/app/ link carrying the PC's iroh id,
-its relay and the code. The phone trades the code for a long-lived token, tied to the phone's
-own iroh id; only the token's SHA-256 is stored. security.LocalOnly checks the token and the
-iroh id on every phone request and keeps phones off the PC-only routes.
+Home > Remote control on the PC (or `linkit rc`) turns on the tunnel (api/tunnel.py) and makes a
+one-time code (5 minutes), shown as a QR code: a linkit-all.github.io/app/ link carrying the PC's
+iroh id, its relay and the code. The phone trades the code for a long-lived token, tied to the
+phone's own iroh id; only the token's SHA-256 is stored. security.LocalOnly checks the token and
+the iroh id on every phone request and keeps phones off the PC-only routes.
 """
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -93,7 +94,9 @@ def _remote_file(settings: Settings) -> Path:
 
 
 def load_remote(settings: Settings) -> None:
-    """Apply the Phone page's saved choice over the environment defaults."""
+    """Apply the saved remote control switch over the environment defaults.
+
+    A saved relay wins; none saved keeps LINKIT_PHONE_RELAY (the only way to set one now)."""
     path = _remote_file(settings)
     try:
         saved = json.loads(path.read_text("utf-8"))
@@ -101,7 +104,16 @@ def load_remote(settings: Settings) -> None:
         return
     settings.remote_enabled = bool(saved.get("enabled"))
     relay = saved.get("relay")
-    settings.phone_relay = relay if isinstance(relay, str) and relay else None
+    if isinstance(relay, str) and relay:
+        settings.phone_relay = relay
+
+
+def save_remote(settings: Settings, enabled: bool, relay: str) -> None:
+    """Keep the choice (Home > Remote control, `linkit rc`) and apply it to these settings."""
+    path = _remote_file(settings)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"enabled": enabled, "relay": relay}), "utf-8")
+    load_remote(settings)
 
 
 def clean_relay(text: str) -> str:
@@ -165,22 +177,56 @@ def status(request: Request) -> dict[str, Any]:
     return out
 
 
+# --- remote control turns itself off when no phone needs it ------------------------------
+
+
+def _has_phones(db: sessionmaker[Session]) -> bool:
+    with db() as s:
+        return s.scalar(select(Device.id).where(Device.revoked.is_(False)).limit(1)) is not None
+
+
+async def auto_off(app: Any) -> bool:
+    """Turn remote control off when no phone is paired and no pairing code is waiting.
+
+    So the tunnel runs only while a phone can use it: after a QR code expired unused, after the
+    last phone was unpaired, and at start-up with no phone. True when it turned off."""
+    settings: Settings = app.state.settings
+    pairing: Pairing | None = getattr(app.state, "pairing", None)
+    waiting = pairing is not None and pairing.code and time.monotonic() < pairing.expires
+    if not settings.remote_enabled or waiting or _has_phones(app.state.db):
+        return False
+    save_remote(settings, False, settings.phone_relay or "")
+    await app.state.tunnel.stop()
+    return True
+
+
+async def resume_remote(app: Any) -> None:
+    """At start-up: remote control comes back on only when a phone is paired."""
+    if app.state.settings.remote_enabled and not await auto_off(app):
+        await app.state.tunnel.start()
+
+
+async def _off_after_code(app: Any, delay: float) -> None:
+    await asyncio.sleep(delay)
+    await auto_off(app)
+
+
 class RemoteChoice(BaseModel):
     enabled: bool
-    relay: str = Field("", max_length=300)  # "" = n0's public relays
+    relay: str | None = Field(None, max_length=300)  # None: keep it; "" = n0's public relays
 
 
 @router.put("/remote")
 async def set_remote(request: Request, body: RemoteChoice) -> dict[str, Any]:
     settings, tunnel = _settings(request), _tunnel(request)
-    relay = clean_relay(body.relay) if body.relay else ""
-    if body.relay and not relay:
-        raise HTTPException(422, "A relay address starts with https://")
-    path = _remote_file(settings)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"enabled": body.enabled, "relay": relay}), "utf-8")
+    if body.relay is None:
+        relay = settings.phone_relay or ""
+    else:
+        relay = clean_relay(body.relay) if body.relay else ""
+        if body.relay and not relay:
+            raise HTTPException(422, "A relay address starts with https://")
     was_relay = settings.phone_relay
-    load_remote(settings)
+    save_remote(settings, body.enabled, relay)
     if not body.enabled or was_relay != settings.phone_relay:
         await tunnel.stop()
         _pairing(request).code = ""
@@ -190,12 +236,17 @@ async def set_remote(request: Request, body: RemoteChoice) -> dict[str, Any]:
 
 
 @router.post("/pair")
-def pair(request: Request) -> dict[str, Any]:
+async def pair(request: Request) -> dict[str, Any]:
     """A new one-time code; the QR code opens the phone app with it."""
     settings, tunnel = _settings(request), _tunnel(request)
     if not (settings.remote_enabled and tunnel.online):
-        raise HTTPException(409, tunnel.error or "Turn on phone access first")
+        raise HTTPException(409, tunnel.error or "Turn on remote control first")
     code = _pairing(request).new(time.monotonic())
+    # unused when it runs out and no phone is paired: remote control goes off by itself
+    state = request.app.state
+    if getattr(state, "off_task", None) is not None:
+        state.off_task.cancel()
+    state.off_task = asyncio.create_task(_off_after_code(request.app, CODE_TTL + 1))
     # all in the fragment: browsers never send it, so GitHub Pages never sees it
     url = f"{PHONE_APP}#pc={tunnel.pc_id}&code={code}&relay={quote(tunnel.relay, safe='')}"
     qr = segno.make(url, error="m").png_data_uri(scale=6, border=2)
@@ -225,7 +276,7 @@ def claim(request: Request, body: Claim) -> dict[str, Any]:
 
 
 @router.delete("/devices/{device_id}", status_code=204)
-def revoke(request: Request, device_id: int) -> None:
+async def revoke(request: Request, device_id: int) -> None:
     with _db(request)() as s:
         dev = s.get(Device, device_id)
         if dev is None:
@@ -234,3 +285,4 @@ def revoke(request: Request, device_id: int) -> None:
         s.execute(delete(PushSubscription).where(PushSubscription.device_id == device_id))
         s.commit()
     request.app.state.bus.revoke_threadsafe(device_id)  # and its open live view
+    await auto_off(request.app)  # the last phone gone: remote control goes off

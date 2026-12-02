@@ -44,7 +44,8 @@ def _client(tmp_path: Path, **kw: object) -> TestClient:
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    with _client(tmp_path, remote_enabled=True) as c:
+    with _client(tmp_path) as c:
+        assert c.put("/api/phone/remote", json={"enabled": True}).json()["online"]  # the popup
         yield c
 
 
@@ -160,7 +161,7 @@ def test_middleware_matrix(client: TestClient) -> None:
         r = phone.request(method, path)
         assert r.status_code == 403, (method, path, r.status_code)
     assert client.delete(f"/api/phone/devices/{dev}").status_code == 204
-    assert phone.get("/api/jobs").status_code == 401  # unpaired: at once
+    assert phone.get("/api/jobs").status_code == 403  # the last phone unpaired: remote control off
     assert client.get("/api/phone").json()["devices"] == []
 
 
@@ -210,6 +211,7 @@ def test_phone_access_and_relay_saved_in_data_folder(tmp_path: Path) -> None:
         )
         r = c.put("/api/phone/remote", json={"enabled": True, "relay": "https://relay.example/"})
         assert r.status_code == 200 and r.json()["online"] and r.json()["relay"]
+        Phone(c).pair()  # with a phone paired, remote control stays on across restarts
     with _client(tmp_path) as c:  # restart keeps it, and the tunnel comes back on
         status = c.get("/api/phone").json()
         assert status["enabled"] is True and status["relay"] == "https://relay.example/"
@@ -441,3 +443,112 @@ def test_real_iroh_round_trip_on_loopback(client: TestClient) -> None:
 
     # paired over the real tunnel; the token works from that phone only
     assert client.portal.call(go) == [200, 200, 401]  # type: ignore[union-attr]
+
+
+# --- linkit rc: remote control from a terminal ------------------------------------------
+
+
+def test_rc_turns_remote_control_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`linkit rc` starts the server with no browser tab, then pairs in the terminal."""
+    from typer.testing import CliRunner
+
+    from linkit_all import cli
+    from linkit_all.core.config import get_settings
+
+    monkeypatch.setenv("LINKIT_DATA_DIR", str(tmp_path / "data"))
+    started: list[dict[str, Any]] = []
+    monkeypatch.setattr("linkit_all.api.app.serve", lambda **kw: started.append(kw))
+    monkeypatch.setattr(cli, "_pair_in_terminal", lambda port: None)
+    get_settings.cache_clear()
+    try:
+        out = CliRunner().invoke(cli.app, ["rc", "--port", "8799"])
+    finally:
+        get_settings.cache_clear()
+    assert out.exit_code == 0, out.output
+    assert started == [{"port": 8799, "open_browser": False}]
+
+
+def test_rc_prints_a_new_qr_code_on_enter(
+    client: TestClient, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from linkit_all.cli import _pairing_loop
+
+    answers = iter([""])  # Enter once, then the keyboard is gone
+
+    def ask() -> str:
+        try:
+            return next(answers)
+        except StopIteration:
+            raise EOFError from None
+
+    _pairing_loop(client, ask=ask, wait=0)
+    out = capsys.readouterr().out
+    links = [line for line in out.splitlines() if line.startswith(PHONE_APP)]
+    assert len(links) == 2 and links[0] != links[1]  # a fresh one-time code each time
+    assert f"#pc={PC_ID}&code=" in links[0]
+    assert "\u2588" in out  # the QR code itself, in block characters
+    # the code printed in the terminal pairs a phone
+    code = links[1].split("code=")[1].split("&")[0]
+    phone = Phone(client)
+    r = phone.request("POST", "/api/phone/claim", json={"code": code, "name": "Pixel"})
+    assert r.status_code == 200, r.text
+
+
+def test_rc_says_why_without_a_tunnel(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from linkit_all.cli import _pairing_loop
+
+    async def no_relay(self: Tunnel) -> None:
+        self.error = "Could not reach the phone relay (TimeoutError)"
+
+    monkeypatch.setattr(Tunnel, "start", no_relay)
+    with _client(tmp_path) as c:
+        _pairing_loop(c, ask=lambda: "", wait=0, tries=2)
+    err = capsys.readouterr().err
+    assert "Remote control is not available: Could not reach the phone relay" in err
+
+
+# --- remote control turns itself off without a phone ------------------------------------
+
+
+def test_remote_control_is_off_at_start_without_a_phone(tmp_path: Path) -> None:
+    with _client(tmp_path) as c:
+        assert c.put("/api/phone/remote", json={"enabled": True}).json()["online"]
+    with _client(tmp_path) as c:  # restarted, nothing paired: it stayed off
+        status = c.get("/api/phone").json()
+        assert status["enabled"] is False and status["online"] is False
+    saved = json.loads((tmp_path / "data" / "phone.json").read_text("utf-8"))
+    assert saved["enabled"] is False
+
+
+def test_remote_control_goes_off_when_an_unused_code_runs_out(client: TestClient) -> None:
+    import asyncio
+
+    from linkit_all.api.devices import auto_off
+
+    app: Any = client.app
+    assert client.post("/api/phone/pair").status_code == 200
+    assert asyncio.run(auto_off(app)) is False  # the code still waits for a phone
+    app.state.pairing.expires = 0.0  # ... and runs out unused
+    assert asyncio.run(auto_off(app)) is True
+    status = client.get("/api/phone").json()
+    assert status["enabled"] is False and status["online"] is False
+
+
+def test_remote_control_stays_on_with_a_phone_and_goes_off_with_the_last(
+    client: TestClient,
+) -> None:
+    import asyncio
+
+    from linkit_all.api.devices import auto_off
+
+    app: Any = client.app
+    first, second = Phone(client).pair(), Phone(client, peer="b" * 64).pair()
+    app.state.pairing.expires = 0.0
+    assert asyncio.run(auto_off(app)) is False  # phones are paired: it stays on
+    assert client.delete(f"/api/phone/devices/{first}").status_code == 204
+    assert client.get("/api/phone").json()["online"] is True
+    assert client.delete(f"/api/phone/devices/{second}").status_code == 204
+    status = client.get("/api/phone").json()
+    assert status["enabled"] is False and status["online"] is False
