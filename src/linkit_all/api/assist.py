@@ -144,6 +144,8 @@ _SITE_JOB_ID = (
         r"[?&](?:currentJobId|jl|jobListingId|jk|vjk)=([\w-]+)"
     ),  # LinkedIn lists, Glassdoor, Indeed
     re.compile(r"ureed\.com/project/[^/?#]*-(\d+)"),  # Ureed: any slug, the id decides
+    re.compile(r"mostaql\.com/project/(\d+)"),  # Mostaql: /project/1296519-<slug>
+    re.compile(r"khamsat\.com/community/requests/(\d+)"),  # Khamsat requests
 )
 
 

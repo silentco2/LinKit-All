@@ -116,3 +116,13 @@ def test_save_gig_from_page_and_match_a_ureed_page(tmp_path: Path) -> None:
         assert c.post("/api/assist/match", json=other_slug, headers=ext).json()["title"] == (
             "Forward Deployed Engineer (FDE)"
         )
+
+
+def test_gig_pages_match_by_the_sites_project_id() -> None:
+    from linkit_all.api.assist import _site_job_id
+
+    short = "https://mostaql.com/project/1296519"
+    slug = "https://mostaql.com/project/1296519-%D8%AA%D8%B5%D9%85%D9%8A%D9%85"
+    assert _site_job_id(short) == _site_job_id(slug) == "1296519"
+    assert _site_job_id("https://khamsat.com/community/requests/800829-logo?x=1") == "800829"
+    assert _site_job_id("https://app.ureed.com/project/a-107528") == "107528"
