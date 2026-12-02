@@ -1248,15 +1248,23 @@ def _attachment(body: str | bytes, media_type: str, filename: str) -> Response:
 
 
 @router.get("/report/export.csv")
-def report_csv(request: Request, run_id: int | None = None, since: date | None = None) -> Response:
+def report_csv(
+    request: Request, run_id: int | None = None, since: date | None = None,
+    kind: JobKind = JobKind.job,
+) -> Response:  # fmt: skip
+    name = "linkit-gigs.csv" if kind == JobKind.gig else "linkit-report.csv"
     with _db(request)() as s:
-        return _attachment(export_csv(s, run_id, since), "text/csv", "linkit-report.csv")
+        return _attachment(export_csv(s, run_id, since, kind), "text/csv", name)
 
 
 @router.get("/report/export.pdf")
-def report_pdf(request: Request, run_id: int | None = None, since: date | None = None) -> Response:
+def report_pdf(
+    request: Request, run_id: int | None = None, since: date | None = None,
+    kind: JobKind = JobKind.job,
+) -> Response:  # fmt: skip
+    name = "linkit-gigs.pdf" if kind == JobKind.gig else "linkit-report.pdf"
     with _db(request)() as s:
-        return _attachment(export_pdf(s, run_id, since), "application/pdf", "linkit-report.pdf")
+        return _attachment(export_pdf(s, run_id, since, kind), "application/pdf", name)
 
 
 @router.websocket("/events")
@@ -1762,6 +1770,26 @@ def edit_email_draft(request: Request, item_id: int, body: EmailDraftEdit) -> di
         draft = {**draft, "subject": body.subject, "body": body.body}
         job.data = {**job.data, "email_draft": draft}
         item.params = {**item.params, "subject": body.subject}
+        return draft
+
+
+class ProposalEdit(BaseModel):
+    text: str = Field(max_length=5000)
+
+
+@router.put("/actions/{item_id}/proposal")
+def edit_proposal(request: Request, item_id: int, body: ProposalEdit) -> dict[str, Any]:
+    """Keep the user's edit of a gig proposal draft: LinKit Fill fills this text from now on."""
+    with _db(request).begin() as s:
+        item = s.get(ActionItem, item_id)
+        if item is None or item.status != ActionStatus.open or item.kind != "send_proposal":
+            raise HTTPException(404, "No open proposal with that id")
+        job = s.get_one(Job, item.job_id)
+        draft = job.data.get("proposal")
+        if not isinstance(draft, dict):
+            raise HTTPException(409, "This gig has no proposal draft")
+        draft = {**draft, "text": body.text, "problem": None, "edited": True}  # the user wrote it
+        job.data = {**job.data, "proposal": draft}
         return draft
 
 

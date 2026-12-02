@@ -12,7 +12,7 @@ from typing import Any
 
 import pymupdf
 from sqlalchemy import ColumnElement, Select, func, select
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
 from linkit_all.core.models import Job, JobEvent, JobKind, JobState, Outcome, Run, utcnow
 from linkit_all.matching.trash import visible
@@ -205,6 +205,9 @@ def build_report(
 
 CSV_COLUMNS = ["job_id", "title", "company", "source", "ats", "state", "score", "tier",
                "applied_at", "last_event_at", "url"]  # fmt: skip
+# gigs: "applied_at" is when the user said "I sent it"
+GIG_COLUMNS = ["budget_min", "budget_max", "currency", "pay", "proposals", "difficulty",
+               "est_hours"]  # fmt: skip
 
 
 def _safe(v: Any) -> Any:
@@ -212,7 +215,9 @@ def _safe(v: Any) -> Any:
     return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v
 
 
-def export_csv(s: Session, run_id: int | None = None, since: date | None = None) -> str:
+def export_csv(
+    s: Session, run_id: int | None = None, since: date | None = None, kind: JobKind = JobKind.job
+) -> str:
     last = (
         select(func.max(JobEvent.at))
         .where(JobEvent.job_id == Job.id)
@@ -227,21 +232,31 @@ def export_csv(s: Session, run_id: int | None = None, since: date | None = None)
     )
     q = (
         select(Job, applied_at, last)
-        .where(Job.state.in_(TO_APPLY | {JobState.skipped}), *_conds(run_id, since))
+        .where(Job.state.in_(TO_APPLY | {JobState.skipped}), *_conds(run_id, since, kind))
         .order_by(Job.id)
     )
+    gigs = kind == JobKind.gig
+    if gigs:
+        q = q.options(selectinload(Job.gig))
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(CSV_COLUMNS)
+    w.writerow(CSV_COLUMNS + (GIG_COLUMNS if gigs else []))
     for job, applied, last_at in s.execute(q):
+        extra = [_cell(getattr(job.gig, c, None)) for c in GIG_COLUMNS] if gigs else []
         w.writerow([
             job.id, _safe(job.title), _safe(job.company), job.source, job.ats or "",
             str(job.state), "" if job.score is None else job.score,
             str(job.tier) if job.tier else "",
             applied.isoformat() if applied else "", last_at.isoformat() if last_at else "",
-            job.url,
+            job.url, *extra,
         ])  # fmt: skip
     return buf.getvalue()
+
+
+def _cell(v: Any) -> Any:
+    if v is None:
+        return ""
+    return f"{v:g}" if isinstance(v, float) else str(v) if hasattr(v, "value") else v
 
 
 def _table(header: list[str], rows: list[list[Any]]) -> list[str]:
@@ -256,18 +271,22 @@ def _table(header: list[str], rows: list[list[Any]]) -> list[str]:
     ]
 
 
-def export_pdf(s: Session, run_id: int | None = None, since: date | None = None) -> bytes:
-    rep = build_report(s, run_id, since)
+def export_pdf(
+    s: Session, run_id: int | None = None, since: date | None = None, kind: JobKind = JobKind.job
+) -> bytes:
+    rep = build_report(s, run_id, since, kind)
     scope = f"run #{run_id}" if run_id is not None else "all runs"
+    gigs = kind == JobKind.gig
+    noun = "Gigs" if gigs else "Jobs"
     lines = [
-        "LinKit All - application report",
+        "LinKit All - gig proposal report" if gigs else "LinKit All - application report",
         f"Generated {utcnow():%Y-%m-%d %H:%M} UTC. Scope: {scope}"
         + (f", since {since.isoformat()}" if since else ", all time"),
         "",
         "Funnel",
-        *_table(["Step", "Jobs"], [[f["step"], f["count"]] for f in rep["funnel"]]),
+        *_table(["Step", noun], [[f["step"], f["count"]] for f in rep["funnel"]]),
         "",
-        "By platform (job source)",
+        "By platform (gig site)" if gigs else "By platform (job source)",
         *_table(
             ["Source", "Found", "Applied", "Failed", "Skipped", "Needs you"],
             [
@@ -275,16 +294,26 @@ def export_pdf(s: Session, run_id: int | None = None, since: date | None = None)
                 for r in rep["per_platform"]["source"]
             ],
         ),
-        "",
-        "By ATS",
-        *_table(
-            ["ATS", "Found", "Applied", "Failed", "Skipped", "Needs you"],
-            [
-                [r["name"], r["found"], r["applied"], r["failed"], r["skipped"], r["needs_user"]]
-                for r in rep["per_platform"]["ats"]
-            ],
-        ),
     ]
+    if not gigs:  # a gig site has no ATS
+        lines += [
+            "",
+            "By ATS",
+            *_table(
+                ["ATS", "Found", "Applied", "Failed", "Skipped", "Needs you"],
+                [
+                    [
+                        r["name"],
+                        r["found"],
+                        r["applied"],
+                        r["failed"],
+                        r["skipped"],
+                        r["needs_user"],
+                    ]
+                    for r in rep["per_platform"]["ats"]
+                ],
+            ),
+        ]
     doc = pymupdf.open()
     page = doc.new_page()
     y = 50.0

@@ -297,9 +297,10 @@ const SOURCES: Record<string, string> = {
             @if (p.problem) { <div class="alert alert-warn mt-3">{{ 'gigs.draft.problem.' + p.problem | t }}</div> }
             @if (a.params?.['credits']) { <p class="mt-3 text-sm text-slate-600 dark:text-slate-400">{{ 'gigs.draft.credits' | t }}</p> }
             <label class="label mt-4" [attr.for]="'pd' + a.id">{{ 'gigs.draft.label' | t }}</label>
-            <textarea class="input" rows="8" dir="ltr" maxlength="5000" [id]="'pd' + a.id" [value]="proposalOf(a)" (input)="editProposal(a, val($event))"></textarea>
+            <textarea class="input" rows="8" dir="ltr" maxlength="5000" [id]="'pd' + a.id" [value]="proposalOf(a)" (input)="editProposal(a, val($event))" (change)="saveProposal(a)"></textarea>
             <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
               <button type="button" class="btn" [disabled]="!proposalOf(a).trim()" (click)="copyProposal(a)">{{ (copied() === a.id ? 'sheet.copied' : 'sheet.copy') | t }}</button>
+              @if (proposalSaved() === a.id) { <span class="text-emerald-700 dark:text-emerald-400" role="status">{{ 'gigs.draft.saved' | t }}</span> }
               <span class="text-slate-600 dark:text-slate-400">
                 @if (p.bid.amount !== undefined) { {{ 'gigs.draft.bid' | t: { amount: num(p.bid.amount), cur: p.bid.currency ?? '' } }} } @else { {{ 'gigs.draft.noBid' | t }} }
               </span>
@@ -327,7 +328,7 @@ const SOURCES: Record<string, string> = {
                 <button type="button" class="btn" [attr.aria-expanded]="sheetFor() === a.id" (click)="sheetFor.set(sheetFor() === a.id ? 0 : a.id)">{{ 'sheet.button' | t }}</button>
               }
               @if (a.kind === 'send_proposal') {
-                <button type="button" class="btn" [disabled]="busy()" (click)="send(a, 'sent')">{{ 'gigs.sent' | t }}</button>
+                <button type="button" class="btn" [disabled]="busy()" (click)="sentProposal(a)">{{ 'gigs.sent' | t }}</button>
               } @else {
                 <button type="button" class="btn" [disabled]="busy()" (click)="send(a, 'applied_by_hand')">{{ 'actions.applied' | t }}</button>
               }
@@ -374,6 +375,7 @@ export class ActionsPage {
   /** The proposal text as the user edited it here (copied from this box; the extension fills the saved draft). */
   protected readonly proposalEdits = signal<Record<number, string>>({});
   protected readonly copied = signal(0);
+  protected readonly proposalSaved = signal(0);
   protected readonly items = signal<ActionItem[]>([]);
   protected readonly groups = signal<ActionGroup[]>([]);
   protected readonly loaded = signal(false);
@@ -799,6 +801,28 @@ export class ActionsPage {
 
   protected editProposal(a: ActionItem, text: string): void {
     this.proposalEdits.update((e) => ({ ...e, [a.id]: text }));
+    if (this.proposalSaved() === a.id) this.proposalSaved.set(0);
+  }
+
+  /** "I sent it": an unsaved edit is kept first (it is what the user sent). */
+  protected async sentProposal(a: ActionItem): Promise<void> {
+    await this.saveProposal(a);
+    await this.send(a, 'sent');
+  }
+
+  /** On leaving the box: the edited text becomes the draft LinKit Fill types into the site. */
+  protected async saveProposal(a: ActionItem): Promise<void> {
+    const text = this.proposalEdits()[a.id];
+    if (text === undefined || text === (a.proposal?.text ?? '')) return;
+    this.errors.update(({ [a.id]: _drop, ...rest }) => rest);
+    try {
+      await this.api.put(`/actions/${a.id}/proposal`, { text });
+      this.proposalSaved.set(a.id);
+      await this.load();
+      this.proposalEdits.update(({ [a.id]: _drop, ...rest }) => rest);
+    } catch (e) {
+      this.errors.update((m) => ({ ...m, [a.id]: e instanceof Error ? e.message : String(e) }));
+    }
   }
 
   protected async copyProposal(a: ActionItem): Promise<void> {

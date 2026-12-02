@@ -119,3 +119,25 @@ def test_linkit_fill_plans_the_proposal_without_ai(client: TestClient) -> None:
     got = client.post("/api/assist/plan", json=body, headers={**EXT, **t}).json()
     assert got == {"fill": {"p": DRAFT["text"], "b": "25"},
                    "sources": {"p": "proposal", "b": "proposal"}, "missing": [], "asked": []}  # fmt: skip
+
+
+def test_edited_proposal_is_what_linkit_fill_types(client: TestClient) -> None:
+    (card,) = client.get("/api/actions").json()
+    r = client.put(f"/api/actions/{card['id']}/proposal", json={"text": "My own words."})
+    assert r.status_code == 200 and r.json()["problem"] is None and r.json()["edited"] is True
+    t = {"x-linkit-token": client.get("/api/assist/token").json()["token"]}
+    body = {"job_id": card["job"]["id"], "controls": [{"id": "p", "kind": "textarea"}]}
+    got = client.post("/api/assist/plan", json=body, headers={**EXT, **t}).json()
+    assert got["fill"] == {"p": "My own words."}
+    assert client.put("/api/actions/999/proposal", json={"text": "x"}).status_code == 404
+
+
+def test_gig_exports(client: TestClient) -> None:
+    csv = client.get("/api/report/export.csv?kind=gig")
+    assert csv.headers["content-disposition"].endswith('"linkit-gigs.csv"')
+    head, row = csv.text.splitlines()[:2]
+    assert head.endswith("budget_min,budget_max,currency,pay,proposals,difficulty,est_hours")
+    assert "Python API" in row and row.endswith(",250,750,USD,fixed,4,easy,12")
+    assert "Python API" not in client.get("/api/report/export.csv").text  # jobs only
+    pdf = client.get("/api/report/export.pdf?kind=gig")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")

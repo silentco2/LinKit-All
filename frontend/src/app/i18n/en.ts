@@ -1568,6 +1568,7 @@ export const en: Record<string, string> = {
   'gigs.draft.problem.unchecked_claims': 'The AI wrote things your CV does not show, so no draft was kept: write the proposal yourself.',
   'gigs.draft.bid': 'Bid from your rate: {amount} {cur}',
   'gigs.draft.noBid': 'No bid filled in: set your price on the site.',
+  'gigs.draft.saved': 'Saved: LinKit Fill now types this text.',
   'gigs.draft.credits': 'On Freelancer.com each proposal uses one of your bids.',
   'park.proposal_sent': 'You sent the proposal',
   'needs.tab.proposals': 'Send proposals',

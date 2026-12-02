@@ -1716,6 +1716,7 @@ export const ar: Record<string, string> = {
   'gigs.draft.problem.unchecked_claims': 'كتب الذكاء الاصطناعي أشياء ليست في سيرتك الذاتية فلم تُحفظ مسودة: اكتب العرض بنفسك.',
   'gigs.draft.bid': 'السعر من أجرك: {amount} {cur}',
   'gigs.draft.noBid': 'لم يُملأ السعر: حدده على الموقع.',
+  'gigs.draft.saved': 'حُفظ: ستكتب إضافة LinKit هذا النص.',
   'gigs.draft.credits': 'على Freelancer.com يستهلك كل عرض واحدًا من عروضك المتاحة.',
   'park.proposal_sent': 'أرسلت العرض',
   'needs.tab.proposals': 'إرسال العروض',

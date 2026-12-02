@@ -262,7 +262,7 @@ export class ReportPage implements OnDestroy {
 
   private query(): string {
     const id = this.runId();
-    const kind = `kind=${this.shell.kind()}`; // the workspace's report (the exports are jobs only for now)
+    const kind = `kind=${this.shell.kind()}`; // the workspace's report and exports
     return id === null ? `?${kind}` : `?run_id=${id}&${kind}`;
   }
 

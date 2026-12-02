@@ -491,6 +491,8 @@ export interface ProposalDraft {
   problem: 'arabic' | 'unchecked_claims' | null;
   bid: { amount?: number; currency?: string };
   arabic: boolean;
+  /** The user changed the text on the card. */
+  edited?: boolean;
 }
 
 export interface ActionItem {
