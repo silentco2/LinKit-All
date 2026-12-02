@@ -203,19 +203,23 @@ async def _run_stage(
             raise PipelineError(str(e)) from e
     elif stage == "apply":
         from linkit_all.apply.runner import ApplyBlocked, apply_jobs
+        from linkit_all.gigs.proposal import draft_proposals
         from linkit_all.providers import ProviderError, get_provider
 
         try:
             provider = get_provider(ai_settings(settings, cfg, ai_override), cache=db)
+            # Gig drafts first: a job that blocks the apply step (LibreOffice) never holds them up.
+            gigs = await draft_proposals(db, cfg, provider, settings.data_dir)
             stats = await apply_jobs(
                 db, settings, cfg, provider, await _get_embedder(settings), vault, publish
             )
+            stats = {**stats, "gigs": gigs} if any(gigs.values()) else stats
             await _after_apply(db, settings, cfg, vault, provider)
         except ApplyBlocked as e:  # with a code: nothing wrong, the run waits (see ApplyBlocked)
             raise (PipelinePause if e.code else PipelineError)(str(e), e.code, e.params) from e
         except UsageLimitError:
             raise
-        except ProviderError as e:
+        except (ValueError, ProviderError) as e:
             raise PipelineError(str(e)) from e
     else:
         raise PipelineError(f"unknown stage {stage!r}; stages: {', '.join(STAGES)}")

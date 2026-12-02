@@ -392,6 +392,7 @@ class GigSearchSection(BaseModel):
     max_proposals: int = Field(0, ge=0)  # skip gigs with more bids than this (0 = any)
     block_client_countries: list[str] = []  # clients from these countries are skipped
     min_rank: float = Field(0.3, ge=0, le=1)  # local match below this: low, no AI spent
+    daily_drafts: int = Field(10, ge=0)  # proposal drafts per platform per day
 
 
 class SearchConfig(BaseModel):

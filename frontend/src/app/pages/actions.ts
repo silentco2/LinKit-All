@@ -16,7 +16,7 @@ import { Shell } from '../shell';
 import { ActionDecision, ActionGroup, ActionItem, ActionKind, ActionQuestion, AnswerValue, Remember, Status } from '../types';
 
 /** Kinds the user finishes in their own browser: the app opens the page, the user applies there. */
-const OWN_BROWSER_KINDS: ActionKind[] = ['apply_by_hand', 'apply_in_browser'];
+const OWN_BROWSER_KINDS: ActionKind[] = ['apply_by_hand', 'apply_in_browser', 'send_proposal'];
 
 /** Kinds where signing in / solving it by hand in a real Chrome window can unblock the job. */
 const BROWSER_KINDS: ActionKind[] = ['captcha', 'login_issue', 'two_factor', 'validation_error', 'unknown_question'];
@@ -710,6 +710,7 @@ export class ActionsPage {
         return { label: t('actions.email.send'), run: () => void this.confirmEmail(a), ok: this.emailValid(a), go: true };
       case 'apply_by_hand':
       case 'apply_in_browser':
+      case 'send_proposal':
         // a plain new tab: it opens in the user's own browser, where they are signed in (and the extension runs)
         return { label: t('actions.openMine'), run: () => void window.open(a.job.apply_url || a.job.url, '_blank', 'noopener'), ok: true, go: true };
       default:

@@ -399,7 +399,7 @@ export const lines = (text: string): string[] => text.split('\n').map((l) => l.t
 export const unlines = (list: string[]): string => list.join('\n');
 
 export type ActionKind = 'unknown_question' | 'confirm_submit' | 'confirm_email' | 'captcha' | 'validation_error' | 'login_issue' | 'two_factor'
-  | 'apply_by_hand' | 'apply_in_browser' | 'knockout';
+  | 'apply_by_hand' | 'apply_in_browser' | 'knockout' | 'send_proposal';
 export type ActionDecision = 'answer' | 'confirm' | 'retry' | 'applied_by_hand' | 'skip' | 'closed';
 export type AnswerValue = string | boolean | string[];
 

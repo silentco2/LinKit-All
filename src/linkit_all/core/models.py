@@ -333,6 +333,7 @@ class ActionKind(StrEnum):
     apply_by_hand = "apply_by_hand"  # the app got stuck: the user finishes it in their browser
     apply_in_browser = "apply_in_browser"  # ban-risk site: the extension fills, the user submits
     knockout = "knockout"  # the form asks a question whose honest answer rejects the application
+    send_proposal = "send_proposal"  # gig: the draft is ready, the user sends it on the site
 
 
 class ActionStatus(StrEnum):
