@@ -72,6 +72,12 @@ export interface Status {
   vault: { initialized: boolean; unlocked: boolean };
   states: Record<string, number>;
   actions_open: number;
+  /** Open gig proposal drafts (included in actions_open); absent on older servers. */
+  proposals_open?: number;
+  /** The Gigs workspace has a platform switched on. */
+  gigs_on?: boolean;
+  /** Gig counts by state (the trash left out), like `states` for jobs. */
+  gig_states?: Record<string, number>;
   /** LinkedIn hiring posts stopped on a Google check (a Needs you card; absent on older servers). */
   google_check?: boolean;
   apply_live: boolean;
@@ -181,6 +187,7 @@ export interface SearchConfig {
   schedule: ScheduleSection;
   /** Daily database copies: '' = <data dir>/backups. */
   backup: { folder: string };
+  gig_search: GigSearch;
 }
 
 /** GET /api/presets: the Pace and Pickiness presets and the field defaults (a whole SearchConfig). */
@@ -266,6 +273,8 @@ export interface ApplicationAnswers {
   marital_status: 'single' | 'married' | 'divorced' | 'widowed' | 'decline' | null;
   salary_expectation: string;
   salary_currency: string;
+  gig_hourly_rate: number | null;
+  gig_rate_currency: string;
   eeo_gender: string | null;
   eeo_race: string | null;
   eeo_hispanic: string | null;
@@ -298,6 +307,8 @@ export interface JobRow {
   ghost_score?: number | null;
   /** ISO2 of the visa sponsor list the employer is on (core/sponsors.py), when the job is in one of your visa countries. */
   sponsor?: string | null;
+  /** Gigs only: what the list shows beside the title. */
+  gig?: GigFacts | null;
   /** Plain-words why this job is where it is (filtered, low); null when there is nothing to say. */
   reason?: string | null;
   reason_code?: string | null;
@@ -400,7 +411,7 @@ export const unlines = (list: string[]): string => list.join('\n');
 
 export type ActionKind = 'unknown_question' | 'confirm_submit' | 'confirm_email' | 'captcha' | 'validation_error' | 'login_issue' | 'two_factor'
   | 'apply_by_hand' | 'apply_in_browser' | 'knockout' | 'send_proposal';
-export type ActionDecision = 'answer' | 'confirm' | 'retry' | 'applied_by_hand' | 'skip' | 'closed';
+export type ActionDecision = 'answer' | 'confirm' | 'retry' | 'applied_by_hand' | 'sent' | 'skip' | 'closed';
 export type AnswerValue = string | boolean | string[];
 
 export type AnswerScope = 'general' | 'role' | 'company';
@@ -446,6 +457,42 @@ export type Remember = Record<string, string | boolean>;
 
 export interface EmailDraft { to: string; subject: string; body: string; attachment: string }
 
+export type GigPlatform = 'upwork' | 'freelancer' | 'mostaql' | 'khamsat' | 'ureed' | 'bahr';
+
+/** The Gigs workspace's own search (core/search.py GigSearchSection); no platform = Gigs off. */
+export interface GigSearch {
+  skills: string[];
+  min_fixed_usd: number;
+  min_hourly_usd: number;
+  pay: ('fixed' | 'hourly')[];
+  languages: string[];
+  platforms: GigPlatform[];
+  max_proposals: number;
+  block_client_countries: string[];
+  min_rank: number;
+  daily_drafts: number;
+}
+
+export interface GigFacts {
+  budget_min: number | null;
+  budget_max: number | null;
+  currency: string | null;
+  pay: 'fixed' | 'hourly' | null;
+  duration: string;
+  proposals: number | null;
+  client_country: string;
+  difficulty: 'easy' | 'mid' | 'hard' | null;
+  est_hours: number | null;
+}
+
+/** A gig's proposal draft (gigs/proposal.py); `text` is empty when the check refused what the AI wrote. */
+export interface ProposalDraft {
+  text: string;
+  problem: 'arabic' | 'unchecked_claims' | null;
+  bid: { amount?: number; currency?: string };
+  arabic: boolean;
+}
+
 export interface ActionItem {
   id: number;
   kind: ActionKind;
@@ -460,7 +507,8 @@ export interface ActionItem {
   screenshots: number;
   created_at: string;
   email_draft?: EmailDraft;
-  job: { id: number; title: string; company: string; location: string; score: number | null; url: string; apply_url: string };
+  proposal?: ProposalDraft | null;
+  job: { id: number; title: string; company: string; location: string; score: number | null; url: string; apply_url: string; kind?: 'job' | 'gig'; source?: string };
 }
 
 export interface VaultEntry {

@@ -221,7 +221,7 @@ export class ReviewPage implements OnDestroy {
 
   async load(): Promise<void> {
     this.picked.set(new Set());
-    this.jobs.set(await this.api.get<JobRow[]>(`/jobs?state=${this.tab()}`));
+    this.jobs.set(await this.api.get<JobRow[]>(`/jobs?state=${this.tab()}&kind=${this.shell.kind()}`));
     const f = this.focus();
     if (f !== null && !this.shown().some((j) => j.id === f)) this.focus.set(null);
   }

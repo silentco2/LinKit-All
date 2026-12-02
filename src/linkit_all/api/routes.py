@@ -21,7 +21,7 @@ from loguru import logger
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from rapidfuzz import fuzz
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from linkit_all.api.events import REVOKED, EventBus
 from linkit_all.api.runner import PipelineRunner, RunBlocked, RunBusy
@@ -252,6 +252,9 @@ def status(request: Request) -> dict[str, Any]:
         "vault": {"initialized": vault.initialized(), "unlocked": vault.unlocked()},
         "states": {str(k): v for k, v in states.items()},
         "actions_open": _open_actions(db),
+        "proposals_open": _open_actions(db, ActionKind.send_proposal),
+        "gigs_on": bool(cfg and cfg.gig_search.platforms),
+        "gig_states": _gig_states(db),
         "google_check": _google_check(request, cfg),
         "apply_live": bool(cfg and cfg.apply.live),
         "ready_to_apply": ready,
@@ -275,9 +278,20 @@ def _google_check(request: Request, cfg: SearchConfig | None) -> bool:
     return on and check_flag(_settings(request).data_dir).exists()
 
 
-def _open_actions(db: sessionmaker[Session]) -> int:
+def _open_actions(db: sessionmaker[Session], kind: ActionKind | None = None) -> int:
+    query = select(func.count()).where(ActionItem.status == ActionStatus.open)
+    if kind is not None:
+        query = query.where(ActionItem.kind == kind)
     with db() as s:
-        return s.scalar(select(func.count()).where(ActionItem.status == ActionStatus.open)) or 0
+        return s.scalar(query) or 0
+
+
+def _gig_states(db: sessionmaker[Session]) -> dict[str, int]:
+    with db() as s:
+        rows = s.execute(
+            select(Job.state, func.count()).where(not_trash(JobKind.gig)).group_by(Job.state)
+        )
+        return {str(k): v for k, v in rows}
 
 
 # --- profile ------------------------------------------------------------------
@@ -884,7 +898,18 @@ def _row(j: Job, filter_event: FilterEvent | None = None) -> dict[str, Any]:
             "source": j.source, "state": j.state, "tier": j.tier, "score": j.score,
             "rank": j.data.get("rank"), "remote": j.data.get("remote"), "ai": j.data.get("ai"),
             "posted_at": j.posted_at.isoformat() if j.posted_at else None,
-            "outcome": j.outcome, "sponsor": j.data.get("sponsor")}  # fmt: skip
+            "outcome": j.outcome, "sponsor": j.data.get("sponsor"),
+            **({"gig": _gig(j)} if j.kind == JobKind.gig else {})}  # fmt: skip
+
+
+def _gig(j: Job) -> dict[str, Any] | None:
+    """What a gig row shows: budget, pay type, bids so far, difficulty and hours."""
+    g = j.gig
+    if g is None:
+        return None
+    keys = ("budget_min", "budget_max", "currency", "pay", "duration", "proposals",
+            "client_country", "difficulty", "est_hours")  # fmt: skip
+    return {k: getattr(g, k) for k in keys}
 
 
 def _last_drops(s: Session) -> dict[int, FilterEvent]:
@@ -926,6 +951,8 @@ def list_jobs(
         query = query.where(
             Job.title.ilike(like) | Job.company.ilike(like) | Job.location.ilike(like)
         )
+    if kind == JobKind.gig:
+        query = query.options(selectinload(Job.gig))
     with _db(request)() as s:
         jobs = list(s.scalars(query.limit(20000)))
         drops = _last_drops(s) if any(j.state == JobState.filtered_out for j in jobs) else {}
@@ -1280,6 +1307,8 @@ def _action(item: ActionItem, job: Job) -> dict[str, Any]:
         "score": job.score,
         "url": job.url,
         "apply_url": job.data.get("apply_url") or job.url,
+        "kind": job.kind,
+        "source": job.source,
     }
     return {
         "id": item.id,
@@ -1294,6 +1323,7 @@ def _action(item: ActionItem, job: Job) -> dict[str, Any]:
         "created_at": item.created_at.isoformat(),
         "job": job_summary,
         **({"email_draft": job.data.get("email_draft")} if item.kind == "confirm_email" else {}),
+        **({"proposal": job.data.get("proposal")} if item.kind == ActionKind.send_proposal else {}),
     }
 
 
@@ -1479,7 +1509,7 @@ def delete_answer(request: Request, answer_id: int) -> None:
 
 
 class ActionDecision(BaseModel):
-    decision: Literal["answer", "confirm", "retry", "applied_by_hand", "skip", "closed"]
+    decision: Literal["answer", "confirm", "retry", "applied_by_hand", "sent", "skip", "closed"]
     answers: dict[str, Any] = {}
     remember: dict[str, Any] = {}  # profile answers to keep ("Always"); see REMEMBER_KEYS
 
@@ -1555,6 +1585,10 @@ def _close_item(s: Session, item: ActionItem, job: Job, decision: str) -> None:
     elif decision == "applied_by_hand":
         transition(s, job, JobState.applying, "you applied by hand", code="applied_by_hand")
         transition(s, job, JobState.applied, "you applied by hand", code="applied_by_hand")
+    elif decision == "sent":  # a gig proposal the user sent on the site
+        if item.kind != ActionKind.send_proposal:
+            raise HTTPException(422, "Only a proposal can be marked as sent")
+        transition(s, job, JobState.applied, "you sent the proposal", code="proposal_sent")
     else:
         transition(
             s, job, JobState.queued_apply, f"Action Center: {decision}",

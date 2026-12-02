@@ -6,6 +6,10 @@ import { Live } from './live';
 import { Status } from './types';
 
 const NOTIFY_KEY = 'linkit.notify';
+const WORKSPACE_KEY = 'linkit.workspace';
+
+/** Jobs or Gigs (CLAUDE.md §5.6): which list, funnel and approvals the pages show. */
+export type Workspace = 'jobs' | 'gigs';
 
 /** The server status every page shares (one fetch, reloaded after each stage), and the desktop-notification switch. */
 @Injectable({ providedIn: 'root' })
@@ -17,12 +21,19 @@ export class Shell {
   readonly status = signal<Status | null>(null);
   /** Jobs just approved or skipped whose request waits out the Undo window: already gone from the count the user sees. */
   readonly pendingReview = signal(0);
-  /** Jobs waiting for a yes or no, as the user sees it (the server count minus what was just approved or skipped). */
-  readonly reviewCount = computed(() => Math.max(0, (this.status()?.states['awaiting_review'] ?? 0) - this.pendingReview()));
-  /** The one number for everything waiting on the user: nav badge, Needs you tabs and Home all read it. */
-  readonly needsCount = computed(() => this.reviewCount() + this.finishCount());
+  readonly workspace = signal<Workspace>(readWorkspace());
+  /** The server's `kind` for the open workspace. */
+  readonly kind = computed(() => (this.workspace() === 'gigs' ? 'gig' : 'job'));
+  /** Jobs (or gigs, in the Gigs workspace) waiting for a yes or no, as the user sees it (the server count minus what was just approved or skipped). */
+  readonly reviewCount = computed(() => Math.max(0, review(this.status(), this.workspace()) - this.pendingReview()));
+  /** The one number for everything waiting on the user, both workspaces: the nav badge reads it. */
+  readonly needsCount = computed(
+    () => Math.max(0, review(this.status(), 'jobs') + review(this.status(), 'gigs') - this.pendingReview()) + this.finishCount() + this.proposalCount(),
+  );
   /** Cards on Needs you > Finish applications: parked applications plus the Google check, if any. */
   readonly finishCount = computed(() => finish(this.status()));
+  /** Cards on Needs you > Send proposals: gig drafts the user sends. */
+  readonly proposalCount = computed(() => this.status()?.proposals_open ?? 0);
   readonly notifySupported = typeof Notification !== 'undefined';
   readonly notify = signal(this.notifySupported && readNotifyPref() && Notification.permission === 'granted');
   readonly notifyHint = signal('');
@@ -44,6 +55,15 @@ export class Shell {
       // the server may be restarting; the live socket reconnects and triggers a reload.
       // No answer at all (fetch, or the tunnel, could not reach the PC), or a gateway error.
       this.unreachable.set(!(e instanceof ApiError) || [502, 503, 504].includes(e.status));
+    }
+  }
+
+  setWorkspace(w: Workspace): void {
+    this.workspace.set(w);
+    try {
+      localStorage.setItem(WORKSPACE_KEY, w);
+    } catch {
+      // storage can be blocked; the choice then lasts until the tab closes
     }
   }
 
@@ -89,6 +109,18 @@ function readNotifyPref(): boolean {
   }
 }
 
+function readWorkspace(): Workspace {
+  try {
+    return localStorage.getItem(WORKSPACE_KEY) === 'gigs' ? 'gigs' : 'jobs';
+  } catch {
+    return 'jobs';
+  }
+}
+
+function review(s: Status | null, w: Workspace): number {
+  return (w === 'gigs' ? s?.gig_states : s?.states)?.['awaiting_review'] ?? 0;
+}
+
 function finish(s: Status | null): number {
-  return (s?.actions_open ?? 0) + (s?.google_check ? 1 : 0);
+  return (s?.actions_open ?? 0) - (s?.proposals_open ?? 0) + (s?.google_check ? 1 : 0);
 }

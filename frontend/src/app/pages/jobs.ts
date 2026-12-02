@@ -8,6 +8,7 @@ import { Api } from '../api';
 import { I18n, SourcePipe, TPipe } from '../i18n';
 import { Live } from '../live';
 import { DtPipe, fmtNum, localeOf } from '../locale';
+import { Shell } from '../shell';
 import { AppliedBefore, GHOST_HIGH, GHOST_MEDIUM, JobRow, reasonSetting, reasonText, SCAM_HIGH, SCAM_MEDIUM } from '../types';
 
 interface Risk { key: string; cls: string }
@@ -46,12 +47,14 @@ const STATES = ['filtered_out', 'below_threshold', 'awaiting_review', 'queued_ap
   imports: [ScrollingModule, FormsModule, NgTemplateOutlet, RouterLink, JobDetailPanel, SourcePipe, TPipe, DtPipe],
   template: `
     <div class="flex items-baseline gap-3">
-      <h1>{{ 'jobs.title' | t }}</h1>
+      <h1>{{ (gigs() ? 'gigs.title' : 'jobs.title') | t }}</h1>
       <span class="ms-auto text-sm text-slate-500">{{ 'jobs.shown' | t: { n: num(rows().length) } }}</span>
-      <button type="button" class="btn" aria-controls="add-job" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())">{{ 'jobs.add.open' | t }}</button>
+      @if (!gigs()) {
+        <button type="button" class="btn" aria-controls="add-job" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())">{{ 'jobs.add.open' | t }}</button>
+      }
     </div>
 
-    @if (adding()) {
+    @if (adding() && !gigs()) {
       <form id="add-job" class="card mt-4 space-y-3" (submit)="addJobs($event)">
         <div>
           <label class="label" for="add-links">{{ 'jobs.add.links' | t }}</label>
@@ -137,7 +140,7 @@ const STATES = ['filtered_out', 'below_threshold', 'awaiting_review', 'queued_ap
                 @if (!wide() && reasonOf(j); as why) {
                   <span class="mt-0.5 block"><ng-container *ngTemplateOutlet="chip; context: { $implicit: j, why: why, wrap: true }" /></span>
                 }
-                <span class="block truncate text-xs text-slate-500" dir="auto">@if (wide() && reasonOf(j); as why) { <ng-container *ngTemplateOutlet="chip; context: { $implicit: j, why: why, wrap: false }" /> }@if (risk(j); as r) { <span class="badge me-1.5 px-1.5 py-0 text-[11px] leading-4 {{ r.cls }}">{{ 'trust.badge.' + r.key | t }}</span> }@if (j.sponsor) { <span class="badge tier-high me-1.5 px-1.5 py-0 text-[11px] leading-4">{{ 'sponsor.short' | t }}</span> }@if (compact()) { <span>{{ 'common.state.' + j.state | t }}<span class="gap-dot"></span></span> }<bdi>{{ j.company }}</bdi><span class="gap-dot"></span><bdi>{{ j.location }}</bdi><span class="gap-dot"></span><bdi>{{ j.source | src }}</bdi></span>
+                <span class="block truncate text-xs text-slate-500" dir="auto">@if (wide() && reasonOf(j); as why) { <ng-container *ngTemplateOutlet="chip; context: { $implicit: j, why: why, wrap: false }" /> }@if (risk(j); as r) { <span class="badge me-1.5 px-1.5 py-0 text-[11px] leading-4 {{ r.cls }}">{{ 'trust.badge.' + r.key | t }}</span> }@if (j.sponsor) { <span class="badge tier-high me-1.5 px-1.5 py-0 text-[11px] leading-4">{{ 'sponsor.short' | t }}</span> }@if (compact()) { <span>{{ 'common.state.' + j.state | t }}<span class="gap-dot"></span></span> }<bdi>{{ j.company }}</bdi><span class="gap-dot"></span>@if (j.gig) { <bdi>{{ gigLine(j) }}</bdi> } @else { <bdi>{{ j.location }}</bdi> }<span class="gap-dot"></span><bdi>{{ j.source | src }}</bdi></span>
               </span>
               @if (!compact()) {
                 <span class="min-w-0 text-xs text-slate-600 dark:text-slate-400">@if (stampOf[j.state]; as cls) { <span [class]="cls">{{ 'common.state.' + j.state | t }}</span> } @else { <span class="block truncate">{{ 'common.state.' + j.state | t }}</span> }</span>
@@ -145,6 +148,8 @@ const STATES = ['filtered_out', 'below_threshold', 'awaiting_review', 'queued_ap
               }
             </div>
           </cdk-virtual-scroll-viewport>
+        } @else if (!loading() && gigs() && !shell.status()?.gigs_on) {
+          <p class="p-8 text-center text-sm text-slate-500">{{ 'gigs.empty.off' | t }} <a routerLink="/settings/gigs">{{ 'gigs.empty.turnOn' | t }}</a></p>
         } @else if (!loading()) {
           <p class="p-8 text-center text-sm text-slate-500">{{ 'jobs.empty.a' | t }}<a routerLink="/home">{{ 'shell.nav.home' | t }}</a>{{ 'jobs.empty.b' | t }}</p>
         }
@@ -176,6 +181,9 @@ export class JobsPage {
   private readonly live = inject(Live);
   private readonly i18n = inject(I18n);
   private readonly router = inject(Router);
+  protected readonly shell = inject(Shell);
+  /** The Gigs workspace: the same list, of gigs, with budget and bids where a job shows its place. */
+  protected readonly gigs = computed(() => this.shell.workspace() === 'gigs');
   /** The filters live in the URL (`?state=&tier=&source=&q=`), so Home's numbers and a reload both land on the same list. */
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   private readonly loc = computed(() => localeOf(this.i18n.lang()));
@@ -239,7 +247,27 @@ export class JobsPage {
       const q = this.q(); // a link or a back step changed the URL: follow it, unless the user is mid-word
       if (this.timer === undefined) this.qText.set(q);
     });
-    this.api.get<{ sources: Record<string, unknown> }>('/report').then((r) => this.sources.set(Object.keys(r.sources).sort()));
+    effect(() => {
+      const kind = this.shell.kind();
+      this.api.get<{ sources: Record<string, unknown> }>(`/report?kind=${kind}`).then((r) => this.sources.set(Object.keys(r.sources).sort()));
+    });
+  }
+
+  /** "250–750 USD · 12 proposals · easy · ~8 h": what a freelancer weighs before opening a gig. */
+  protected gigLine(j: JobRow): string {
+    const g = j.gig!;
+    const t = (k: string, p?: Record<string, string>) => this.i18n.t(k, p);
+    const parts: string[] = [];
+    const lo = g.budget_min ?? g.budget_max;
+    const hi = g.budget_max ?? g.budget_min;
+    if (lo !== null && hi !== null) {
+      const span = lo === hi ? this.num(lo) : `${this.num(lo)}–${this.num(hi)}`;
+      parts.push(`${span} ${g.currency ?? ''}`.trim() + (g.pay === 'hourly' ? t('gigs.perHour') : ''));
+    }
+    if (g.proposals !== null) parts.push(this.i18n.plural('gigs.bids', g.proposals));
+    if (g.difficulty) parts.push(t('gigs.diff.' + g.difficulty));
+    if (g.est_hours !== null) parts.push(t('gigs.hours', { n: this.num(g.est_hours) }));
+    return parts.join(' · ');
   }
 
   trackId = (_: number, j: JobRow) => j.id;
@@ -317,7 +345,7 @@ export class JobsPage {
   async load(): Promise<void> {
     const params = new URLSearchParams();
     const group = GROUPS[this.state()];
-    for (const [k, v] of [['q', this.q()], ['state', group ? '' : this.state()], ['tier', this.tier()], ['source', this.source()]]) {
+    for (const [k, v] of [['q', this.q()], ['state', group ? '' : this.state()], ['tier', this.tier()], ['source', this.source()], ['kind', this.shell.kind()]]) {
       if (v) params.set(k, v);
     }
     this.loading.set(true);
