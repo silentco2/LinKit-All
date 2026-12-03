@@ -20,11 +20,18 @@ const FRESH_MS = 60_000; // a run that ended longer ago than this is replayed hi
       @if (!welcome()) {
       <header class="desk-top">
         <a routerLink="/home" class="wordmark">LinKit All</a>
+        @if (shell.status()?.gigs_on || shell.workspace() === 'gigs') {
+          <div class="workspace-switch" role="group" [attr.aria-label]="'shell.workspace' | t">
+            @for (w of workspaces; track w) {
+              <button type="button" [attr.aria-pressed]="shell.workspace() === w" (click)="shell.setWorkspace(w)">{{ 'shell.ws.' + w | t }}</button>
+            }
+          </div>
+        }
         <nav id="main-nav" class="order-last w-full flex-col gap-1 md:order-none md:flex md:w-auto md:flex-row md:gap-5"
              [class.hidden]="!menuOpen()" [class.flex]="menuOpen()" [attr.aria-label]="'shell.navLabel' | t">
           @for (item of nav; track item.path) {
             <a [routerLink]="item.path" (click)="menuOpen.set(false)" routerLinkActive="is-active" ariaCurrentWhenActive="page" class="nav-link max-md:min-h-10">
-              {{ item.label | t }}
+              {{ (item.path === 'jobs' && shell.workspace() === 'gigs' ? 'shell.nav.gigs' : item.label) | t }}
               @if (item.path === 'needs-you' && shell.needsCount() > 0) {
                 <span class="text-rose-600 dark:text-rose-400">{{ num(shell.needsCount()) }}</span>
               }
@@ -74,7 +81,7 @@ const FRESH_MS = 60_000; // a run that ended longer ago than this is replayed hi
         @for (tab of tabs; track tab.label) {
           <a [routerLink]="tab.path" (click)="tab.report && toReport()" [routerLinkActive]="tab.report ? [] : 'is-active'"
              [ariaCurrentWhenActive]="tab.report ? false : 'page'" class="tab-link">
-            {{ tab.label | t }}
+            {{ (tab.path === '/jobs' && shell.workspace() === 'gigs' ? 'shell.nav.gigs' : tab.label) | t }}
             @if (tab.path === '/needs-you' && shell.needsCount() > 0) {
               <span class="text-rose-600 dark:text-rose-400">{{ num(shell.needsCount()) }}</span>
             }
@@ -123,6 +130,7 @@ export class App {
   });
   private lastRunEnd = '';
   private lastPath = '';
+  protected readonly workspaces = ['jobs', 'gigs'] as const;
   protected readonly nav = [
     { path: 'home', label: 'shell.nav.home' },
     { path: 'jobs', label: 'shell.nav.jobs' },

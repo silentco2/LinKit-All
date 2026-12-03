@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from linkit_all.apply.answers import ApplicationAnswers
 from linkit_all.core import geo, sponsors
-from linkit_all.core.models import Job, JobState, Profile, Tier, utcnow
+from linkit_all.core.models import Job, JobKind, JobState, Profile, Tier, utcnow
 from linkit_all.core.search import SearchConfig
 from linkit_all.core.state import transition
 from linkit_all.matching.rules import expectation_of, rule_violation
@@ -142,7 +142,10 @@ def rank_jobs(
         if profile is None:
             raise ValueError("No profile yet: run `linkit profile import profile.json`")
         taken = {
-            norm_company(c) for c in s.scalars(select(Job.company).where(Job.state.in_(TAKEN)))
+            norm_company(c)
+            for c in s.scalars(
+                select(Job.company).where(Job.kind == JobKind.job, Job.state.in_(TAKEN))
+            )
         }
     cv = cv_text(profile)
     expect = expectation_of(profile.answers, cfg)
@@ -155,7 +158,7 @@ def rank_jobs(
     with db.begin() as s:
         # Jobs a hard rule dropped earlier get another look when they pass today's filters
         # (filters changed, or a rule was fixed). Company-rule drops stay put.
-        for job in s.scalars(select(Job).filter_by(state=JobState.filtered_out)):
+        for job in s.scalars(select(Job).filter_by(kind=JobKind.job, state=JobState.filtered_out)):
             if job.data.get("trash") or job.data.get("company_rule"):
                 continue
             if rule_violation(job, cfg, now, expect) is not None:
@@ -171,7 +174,7 @@ def rank_jobs(
                 code="rechecked",
             )
             counts["rechecked"] = counts.get("rechecked", 0) + 1
-        jobs = list(s.scalars(select(Job).filter_by(state=JobState.enriched)))
+        jobs = list(s.scalars(select(Job).filter_by(kind=JobKind.job, state=JobState.enriched)))
         keep = []
         for job in jobs:
             manual = job.data.get("manual")  # added by the user: no hard rules (sources/manual.py)

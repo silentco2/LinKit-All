@@ -58,6 +58,7 @@ from linkit_all.core.models import (
     ActionStatus,
     Job,
     JobEvent,
+    JobKind,
     JobState,
     Profile,
     utcnow,
@@ -66,11 +67,13 @@ from linkit_all.core.search import SearchConfig, load_search
 from linkit_all.core.state import transition
 from linkit_all.matching.rank import cv_text
 from linkit_all.providers.base import LLMProvider
+from linkit_all.sources.gigs.page import gig_from_page
+from linkit_all.sources.manual import store_gig
 from linkit_all.sources.posts import company_of, heading
 from linkit_all.sources.text import job_hash, norm, norm_company
 
 router = APIRouter(prefix="/api/assist")
-KINDS = (ActionKind.apply_in_browser, ActionKind.apply_by_hand)
+KINDS = (ActionKind.apply_in_browser, ActionKind.apply_by_hand, ActionKind.send_proposal)
 
 
 def _db(request: Request) -> sessionmaker[Session]:
@@ -140,6 +143,9 @@ _SITE_JOB_ID = (
     re.compile(
         r"[?&](?:currentJobId|jl|jobListingId|jk|vjk)=([\w-]+)"
     ),  # LinkedIn lists, Glassdoor, Indeed
+    re.compile(r"ureed\.com/project/[^/?#]*-(\d+)"),  # Ureed: any slug, the id decides
+    re.compile(r"mostaql\.com/project/(\d+)"),  # Mostaql: /project/1296519-<slug>
+    re.compile(r"khamsat\.com/community/requests/(\d+)"),  # Khamsat requests
 )
 
 
@@ -227,6 +233,32 @@ class PlanIn(BaseModel):
     controls: list[ControlIn] = Field(max_length=400)
 
 
+_PROPOSAL_BOX = re.compile(
+    r"proposal|cover|bid|pitch|message|details|description|عرض|تفاصيل|رسالة|وصف", re.IGNORECASE
+)
+_BID_FIELD = re.compile(r"bid|amount|price|rate|budget|cost|سعر|مبلغ|قيمة|تكلفة", re.IGNORECASE)
+
+
+def proposal_fill(job: Job, controls: list[ControlIn]) -> dict[str, str] | None:
+    """A gig's saved proposal draft for its page (CLAUDE.md §5.6): the proposal box, and the bid
+    when the profile has a rate. None when the gig has no draft. No AI; nothing is sent."""
+    draft = job.data.get("proposal") if job.kind == JobKind.gig else None
+    if not isinstance(draft, dict):
+        return None
+    fill: dict[str, str] = {}
+    boxes = [c for c in controls if c.kind == "textarea" and c.empty]
+    named = [c for c in boxes if _PROPOSAL_BOX.search(f"{c.name} {c.html_name}")]
+    box = named[0] if named else boxes[0] if len(boxes) == 1 else None  # never a guess
+    if box is not None and draft.get("text"):
+        fill[box.id] = draft["text"]
+    amount = (draft.get("bid") or {}).get("amount")
+    bid = next((c for c in controls if c.kind in ("number", "text") and c.empty
+                and _BID_FIELD.search(f"{c.name} {c.html_name}")), None)  # fmt: skip
+    if amount is not None and bid is not None:
+        fill[bid.id] = f"{amount:g}" if isinstance(amount, float) else str(amount)
+    return fill
+
+
 def _seed_secrets(db: sessionmaker[Session]) -> None:
     """Page words go to the AI only after `scrub` hides the user's sensitive answers (§2): the
     profile's and the ones typed in the Action Center. Call before using any page text."""
@@ -265,6 +297,9 @@ async def plan(
         profile = s.get(Profile, 1)
         if job is None or profile is None:
             raise HTTPException(404, "unknown job")
+        if (proposal := proposal_fill(job, body.controls)) is not None:
+            return {"fill": proposal, "sources": dict.fromkeys(proposal, "proposal"),
+                    "missing": [], "asked": []}  # fmt: skip
         s.expunge_all()
     cfg = load_search(db) or SearchConfig()
     provider: LLMProvider | None
@@ -354,6 +389,20 @@ def cv_file(request: Request, job_id: int, x_linkit_token: str | None = Header(N
     if not found or not path.is_file():
         raise HTTPException(404, "no CV file for this job yet")
     return FileResponse(path, filename=path.name)
+
+
+@router.post("/gigs")
+def save_gig(
+    request: Request, body: PageIn, x_linkit_token: str | None = Header(None)
+) -> dict[str, Any]:
+    """A gig page the user has open (Upwork and other sign-in sites the app never opens): saved
+    as a gig, rated on the next run. Only the page's own text is used; nothing is clicked."""
+    _check(request, x_linkit_token)
+    stub = gig_from_page(body.url, body.title, body.heading, body.text)
+    if stub is None:
+        raise HTTPException(422, "This is not a gig page LinKit knows")
+    status, job_id = store_gig(_db(request), stub)
+    return {"status": status, "job_id": job_id, "title": stub.title, "site": stub.source}
 
 
 class DoneIn(BaseModel):

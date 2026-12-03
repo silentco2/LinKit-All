@@ -1,0 +1,135 @@
+{
+ "data": {
+  "allProjects": {
+   "count": 7,
+   "projects": [
+    {
+     "id": "107528",
+     "name": "Forward Deployed Engineer (FDE)",
+     "budget": 3000,
+     "budgetType": 4,
+     "publishedOn": "2026-11-17T12:00:17.689607+00:00",
+     "description": "<p>At Ureed, we're staffing several high-impact AI and data projects across the region with leading enterprises and government entities, and we're looking for senior FDEs to join them.</p><p><br></p><p>If you like being the engineer who sits with the client, understands the real problem, and ships a working solution in production, this is for you.</p><p><br></p><p>🔹 What you'll do</p><p>• Work directly with client teams to turn business problems into deployed solutions</p><p>• Build and integrate AI/LLM, data and cloud solutions in real production environments</p><p>• Own delivery end to end, ",
+     "pitchesCount": 47,
+     "projectDuration": 3,
+     "skills": [
+      {
+       "name": "MLOps (AI Model Deployment & Monitoring)"
+      },
+      {
+       "name": "Full-Stack Web Development"
+      },
+      {
+       "name": "AI/ML Mobile Integrations"
+      },
+      {
+       "name": "Agile/Scrum Methodologies"
+      },
+      {
+       "name": "AI-Powered Backend Optimization"
+      },
+      {
+       "name": "API Automation"
+      },
+      {
+       "name": "Cloud Migration & Optimization"
+      }
+     ],
+     "employer": {
+      "name": "Client A",
+      "country": {
+       "name": "Saudi Arabia"
+      }
+     }
+    },
+    {
+     "id": "107286",
+     "name": "Senior Full Stack Engineer, Onsite in Qatar, 6 months contract",
+     "budget": 3500,
+     "budgetType": 4,
+     "publishedOn": "2026-11-12T16:12:25.366502+00:00",
+     "description": "<p><strong style=\"color: rgb(0, 0, 0);\">Senior Full Stack Engineer based in Qatar - Doha, for 6 months contract</strong></p><p><br></p><p><strong style=\"color: rgb(0, 0, 0);\">Role Requirements: </strong></p><ol><li data-list=\"bullet\"><span class=\"ql-ui\" contenteditable=\"false\"></span><span style=\"color: rgb(0, 0, 0);\">7+ years of full-stack software engineering experience, building production-grade applications.</span></li><li data-list=\"bullet\"><span class=\"ql-ui\" contenteditable=\"false\"></span><span style=\"color: rgb(0, 0, 0);\">Bachelor’s degree in Computer Science or a related field.</span>",
+     "pitchesCount": 0,
+     "projectDuration": 3,
+     "skills": [
+      {
+       "name": "TypeScript"
+      },
+      {
+       "name": "Python"
+      },
+      {
+       "name": "AWS Amplify"
+      },
+      {
+       "name": "Docker"
+      },
+      {
+       "name": "IPython"
+      },
+      {
+       "name": "Kubernetes"
+      },
+      {
+       "name": "React"
+      },
+      {
+       "name": "Node.js"
+      },
+      {
+       "name": "Azure Cosmos DB"
+      },
+      {
+       "name": "MongoDB"
+      },
+      {
+       "name": "PostgreSQL"
+      },
+      {
+       "name": "AI-powered Frontend Code Generators"
+      }
+     ],
+     "employer": {
+      "name": "Client B",
+      "country": {
+       "name": "Saudi Arabia"
+      }
+     }
+    },
+    {
+     "id": "107285",
+     "name": "AI Quality Assurance (QA) Engineer, based in Qatar for 6 months",
+     "budget": 3000,
+     "budgetType": 4,
+     "publishedOn": "2026-11-12T16:06:44.848378+00:00",
+     "description": "<p><strong style=\"color: rgb(0, 0, 0);\">AI QA Engineer.</strong></p><p><strong style=\"color: rgb(0, 0, 0);\">About the Role</strong></p><p><span style=\"color: rgb(0, 0, 0);\">Our client is seeking a Senior QA Engineer to take ownership of quality across its AI product portfolio. The role involves end-to-end testing of LLM-powered features, building automated testing and evaluation suites, and ensuring every release meets high standards of accuracy, safety and reliability.</span></p><p><strong style=\"color: rgb(0, 0, 0);\">Requirements</strong></p><ol><li data-list=\"bullet\"><span class=\"ql-ui\" con",
+     "pitchesCount": 17,
+     "projectDuration": 3,
+     "skills": [
+      {
+       "name": "Manual Testing"
+      },
+      {
+       "name": "Automated Testing"
+      },
+      {
+       "name": "Performance & Load Testing"
+      },
+      {
+       "name": "Security Testing"
+      },
+      {
+       "name": "AI-Powered Test Automation"
+      }
+     ],
+     "employer": {
+      "name": "Client C",
+      "country": {
+       "name": "Saudi Arabia"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

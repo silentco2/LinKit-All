@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, inject, signal, viewChildren } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, viewChildren } from '@angular/core';
 import { Api } from '../api';
 import { AllClear } from '../components/all-clear';
 import { AnswerSheet } from '../components/answer-sheet';
@@ -16,7 +16,7 @@ import { Shell } from '../shell';
 import { ActionDecision, ActionGroup, ActionItem, ActionKind, ActionQuestion, AnswerValue, Remember, Status } from '../types';
 
 /** Kinds the user finishes in their own browser: the app opens the page, the user applies there. */
-const OWN_BROWSER_KINDS: ActionKind[] = ['apply_by_hand', 'apply_in_browser'];
+const OWN_BROWSER_KINDS: ActionKind[] = ['apply_by_hand', 'apply_in_browser', 'send_proposal'];
 
 /** Kinds where signing in / solving it by hand in a real Chrome window can unblock the job. */
 const BROWSER_KINDS: ActionKind[] = ['captcha', 'login_issue', 'two_factor', 'validation_error', 'unknown_question'];
@@ -157,7 +157,7 @@ const SOURCES: Record<string, string> = {
     </ng-template>
 
     <div class="mt-5 max-w-4xl space-y-5">
-      @if (googleCheck()) {
+      @if (googleCheck() && view() === 'finish') {
         <section class="card" aria-labelledby="fin-google">
           <h2 id="fin-google">{{ 'fin.google.title' | t }}</h2>
           <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{ 'fin.google.why' | t }}</p>
@@ -292,6 +292,21 @@ const SOURCES: Record<string, string> = {
             @if (emailSaved()[a.id]) { <div class="alert alert-ok mt-3" role="status">{{ 'actions.email.saved' | t }}</div> }
           }
 
+          @if (a.kind === 'send_proposal' && a.proposal; as p) {
+            @if (p.arabic) { <div class="alert alert-warn mt-3">{{ 'gigs.draft.arabic' | t }}</div> }
+            @if (p.problem) { <div class="alert alert-warn mt-3">{{ 'gigs.draft.problem.' + p.problem | t }}</div> }
+            @if (a.params?.['credits']) { <p class="mt-3 text-sm text-slate-600 dark:text-slate-400">{{ 'gigs.draft.credits' | t }}</p> }
+            <label class="label mt-4" [attr.for]="'pd' + a.id">{{ 'gigs.draft.label' | t }}</label>
+            <textarea class="input" rows="8" dir="ltr" maxlength="5000" [id]="'pd' + a.id" [value]="proposalOf(a)" (input)="editProposal(a, val($event))" (change)="saveProposal(a)"></textarea>
+            <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
+              <button type="button" class="btn" [disabled]="!proposalOf(a).trim()" (click)="copyProposal(a)">{{ (copied() === a.id ? 'sheet.copied' : 'sheet.copy') | t }}</button>
+              @if (proposalSaved() === a.id) { <span class="text-emerald-700 dark:text-emerald-400" role="status">{{ 'gigs.draft.saved' | t }}</span> }
+              <span class="text-slate-600 dark:text-slate-400">
+                @if (p.bid.amount !== undefined) { {{ 'gigs.draft.bid' | t: { amount: num(p.bid.amount), cur: p.bid.currency ?? '' } }} } @else { {{ 'gigs.draft.noBid' | t }} }
+              </span>
+            </div>
+          }
+
           @if (errors()[a.id]; as err) { <div class="alert alert-error mt-4" role="alert" dir="auto">{{ err }}</div> }
 
           <!-- one main button for the kind of card; everything quiet is under "More" -->
@@ -312,7 +327,11 @@ const SOURCES: Record<string, string> = {
               @if (remote) {
                 <button type="button" class="btn" [attr.aria-expanded]="sheetFor() === a.id" (click)="sheetFor.set(sheetFor() === a.id ? 0 : a.id)">{{ 'sheet.button' | t }}</button>
               }
-              <button type="button" class="btn" [disabled]="busy()" (click)="send(a, 'applied_by_hand')">{{ 'actions.applied' | t }}</button>
+              @if (a.kind === 'send_proposal') {
+                <button type="button" class="btn" [disabled]="busy()" (click)="sentProposal(a)">{{ 'gigs.sent' | t }}</button>
+              } @else {
+                <button type="button" class="btn" [disabled]="busy()" (click)="send(a, 'applied_by_hand')">{{ 'actions.applied' | t }}</button>
+              }
             }
             @if (browser().open && browser().item_id === a.id) { <span class="badge tier-high">{{ 'actions.browser.open' | t }}</span> }
             <app-more-menu class="ms-auto" [items]="moreItems()[a.id]" [context]="a.job.title" (picked)="more(a, $event)" />
@@ -328,7 +347,7 @@ const SOURCES: Record<string, string> = {
         </section>
       }
 
-      @if (loaded() && !items().length && !googleCheck()) {
+      @if (loaded() && !items().length && !(googleCheck() && view() === 'finish')) {
         <app-all-clear />
       } @else if (!loaded()) {
         <div class="card text-center text-sm text-slate-500">{{ 'common.loading' | t }}</div>
@@ -351,6 +370,12 @@ export class ActionsPage {
   protected readonly cvsFor = (job: number): string[] => [`/api/jobs/${job}/tailored.pdf`, '/api/profile/cv/pdf'];
   protected readonly sheetRows = (a: ActionItem) => this.entries(a).map((r) => ({ label: r.label, value: this.show(r.value) }));
   private readonly gates = viewChildren(VaultGate);
+  /** Needs you has two trays of cards: applications to finish, and gig proposals to send. */
+  readonly view = input<'finish' | 'proposals'>('finish');
+  /** The proposal text as the user edited it here (copied from this box; the extension fills the saved draft). */
+  protected readonly proposalEdits = signal<Record<number, string>>({});
+  protected readonly copied = signal(0);
+  protected readonly proposalSaved = signal(0);
   protected readonly items = signal<ActionItem[]>([]);
   protected readonly groups = signal<ActionGroup[]>([]);
   protected readonly loaded = signal(false);
@@ -405,14 +430,16 @@ export class ActionsPage {
   }
 
   async load(): Promise<void> {
+    const view = this.view(); // read before the await: the effect reloads when the tray changes
     try {
       const [items, status, groups] = await Promise.all([
         this.api.get<ActionItem[]>('/actions?status=open'),
         this.api.get<Status>('/status'),
         this.api.get<ActionGroup[]>('/actions/groups').catch(() => [] as ActionGroup[]),
       ]);
-      this.items.set(items);
-      this.groups.set(groups);
+      const proposals = view === 'proposals';
+      this.items.set(items.filter((a) => (a.kind === 'send_proposal') === proposals));
+      this.groups.set(proposals ? [] : groups);
       this.browser.set(status.app_browser);
     } catch (e) {
       // keep what we have; the live socket triggers another load on reconnect
@@ -710,6 +737,7 @@ export class ActionsPage {
         return { label: t('actions.email.send'), run: () => void this.confirmEmail(a), ok: this.emailValid(a), go: true };
       case 'apply_by_hand':
       case 'apply_in_browser':
+      case 'send_proposal':
         // a plain new tab: it opens in the user's own browser, where they are signed in (and the extension runs)
         return { label: t('actions.openMine'), run: () => void window.open(a.job.apply_url || a.job.url, '_blank', 'noopener'), ok: true, go: true };
       default:
@@ -768,6 +796,44 @@ export class ActionsPage {
   when = (iso: string): string => new Date(iso).toLocaleString(this.loc());
   sourceClass = (s: string): string => SOURCES[s] ?? 'tier-low';
   val = (e: Event): string => (e.target as HTMLInputElement).value;
+
+  protected proposalOf = (a: ActionItem): string => this.proposalEdits()[a.id] ?? a.proposal?.text ?? '';
+
+  protected editProposal(a: ActionItem, text: string): void {
+    this.proposalEdits.update((e) => ({ ...e, [a.id]: text }));
+    if (this.proposalSaved() === a.id) this.proposalSaved.set(0);
+  }
+
+  /** "I sent it": an unsaved edit is kept first (it is what the user sent). */
+  protected async sentProposal(a: ActionItem): Promise<void> {
+    await this.saveProposal(a);
+    await this.send(a, 'sent');
+  }
+
+  /** On leaving the box: the edited text becomes the draft LinKit Fill types into the site. */
+  protected async saveProposal(a: ActionItem): Promise<void> {
+    const text = this.proposalEdits()[a.id];
+    if (text === undefined || text === (a.proposal?.text ?? '')) return;
+    this.errors.update(({ [a.id]: _drop, ...rest }) => rest);
+    try {
+      await this.api.put(`/actions/${a.id}/proposal`, { text });
+      this.proposalSaved.set(a.id);
+      await this.load();
+      this.proposalEdits.update(({ [a.id]: _drop, ...rest }) => rest);
+    } catch (e) {
+      this.errors.update((m) => ({ ...m, [a.id]: e instanceof Error ? e.message : String(e) }));
+    }
+  }
+
+  protected async copyProposal(a: ActionItem): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.proposalOf(a));
+      this.copied.set(a.id);
+      setTimeout(() => this.copied.update((id) => (id === a.id ? 0 : id)), 2000);
+    } catch {
+      // no clipboard (an insecure page or a refusal): the text stays selectable in the box
+    }
+  }
   checked = (e: Event): boolean => (e.target as HTMLInputElement).checked;
   /** Which control to draw: radios and yes/no -> radio, dropdowns with options -> select, the rest as typed. */
   widget(q: ActionQuestion): string {

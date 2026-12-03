@@ -53,6 +53,8 @@ class ApplicationAnswers(BaseModel):
     needs_sponsorship: bool | None = None
     salary_expectation: str = ""  # as you would type it, e.g. "30000"
     salary_currency: str = ""
+    gig_hourly_rate: float | None = None  # gigs: your rate per hour; none = proposals carry no bid
+    gig_rate_currency: str = "USD"
     eeo_gender: str | None = None  # male | female | non_binary | decline
     eeo_race: str | None = (
         None  # asian | black | hispanic | white | middle_eastern | native | pacific | two_or_more | decline

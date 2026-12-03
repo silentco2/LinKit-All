@@ -7,7 +7,8 @@ import { Shell } from '../shell';
 import { ActionsPage } from './actions';
 import { ReviewPage } from './review';
 
-type Tab = 'approve' | 'finish';
+type Tab = 'approve' | 'finish' | 'proposals';
+const TABS: Tab[] = ['approve', 'finish', 'proposals'];
 
 /** Needs you: jobs waiting for a yes or no (old Review) and applications that stopped on something (old Action Center). */
 @Component({
@@ -20,7 +21,7 @@ type Tab = 'approve' | 'finish';
         <app-tabs [tabs]="tabs()" [active]="tab" prefix="needs" label="needs.tabs" (pick)="pick($event)" />
       </div>
       <div class="folder" role="tabpanel" tabindex="0" [id]="'needs-panel-' + tab" [attr.aria-labelledby]="'needs-tab-' + tab">
-        @if (tab === 'approve') { <app-review /> } @else { <app-actions /> }
+        @if (tab === 'approve') { <app-review /> } @else { <app-actions [view]="tab === 'proposals' ? 'proposals' : 'finish'" /> }
       </div>
     }
   `,
@@ -36,18 +37,22 @@ export class NeedsYouPage {
     return [
       { id: 'approve', label: 'needs.tab.approve', count: this.shell.reviewCount() },
       { id: 'finish', label: 'needs.tab.finish', count: this.shell.finishCount() },
+      // gig drafts (CLAUDE.md §5.7): only once Gigs is on or a draft waits
+      ...(this.shell.status()?.gigs_on || this.shell.proposalCount() ? [{ id: 'proposals', label: 'needs.tab.proposals', count: this.shell.proposalCount() }] : []),
     ];
   });
   protected readonly active = computed<Tab | null>(() => {
     const asked = this.params()?.get('tab');
-    return asked === 'approve' || asked === 'finish' ? asked : this.first();
+    return TABS.includes(asked as Tab) ? (asked as Tab) : this.first();
   });
 
   constructor() {
     effect(() => {
       const s = this.shell.status();
       if (!s || this.first()) return;
-      this.first.set(this.shell.finishCount() > 0 || !s.states['awaiting_review'] ? 'finish' : 'approve');
+      const gigs = this.shell.workspace() === 'gigs';
+      if (gigs && this.shell.proposalCount() > 0) this.first.set('proposals');
+      else this.first.set(this.shell.finishCount() > 0 || !this.shell.reviewCount() ? 'finish' : 'approve');
     });
   }
 

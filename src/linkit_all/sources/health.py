@@ -50,7 +50,11 @@ def wanted(cfg: SearchConfig, registry: Mapping[str, Source]) -> list[str]:
     on = [
         name
         for name, src in registry.items()
-        if (name in cfg.sources.enabled if src.kind in OPT_IN_KINDS else bool(src.tasks(cfg)))
+        if (
+            name in cfg.sources.enabled
+            if src.kind in OPT_IN_KINDS
+            else src.is_enabled(cfg) and bool(src.tasks(cfg))  # gig sites: gig_search.platforms
+        )
     ]
     return sorted(on) + [COMPANY + entry for entry in cfg.sources.companies]
 

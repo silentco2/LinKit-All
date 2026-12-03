@@ -276,6 +276,17 @@ export class HomePage {
     const s = this.shell.status();
     if (!s) return [];
     const tiers = this.report()?.tiers ?? {};
+    if (this.shell.workspace() === 'gigs') {
+      // gigs: found -> strong -> drafted -> sent (CLAUDE.md §5.6); the app never sends, so "sent" is what you sent
+      const g = s.gig_states ?? {};
+      const n = (k: string) => g[k] ?? 0;
+      return [
+        { id: 'found', n: Object.values(g).reduce((a, b) => a + b, 0), label: 'home.funnel.found', link: '/jobs', query: {} },
+        { id: 'strong', n: tiers['high'] ?? 0, label: 'home.funnel.strong', link: '/jobs', query: { tier: 'high' } },
+        { id: 'drafted', n: n('needs_user') + n('applied'), label: 'gigs.funnel.drafted', link: '/needs-you', query: { tab: 'proposals' } },
+        { id: 'sent', n: n('applied'), label: 'gigs.funnel.sent', link: '', query: {} },
+      ];
+    }
     const found = Object.values(s.states).reduce((a, b) => a + b, 0);
     // "passed filters" = ranked or later; the Jobs page knows it as the state group `passed`
     const passed = found - ['discovered', 'enriched', 'filtered_out'].reduce((a, k) => a + this.count(k), 0);
@@ -356,7 +367,8 @@ export class HomePage {
 
   private async loadNumbers(): Promise<void> {
     try {
-      const [report, golive] = await Promise.all([this.api.get<Report>('/report'), this.api.get<GoLive>('/golive')]);
+      const kind = this.shell.kind();
+      const [report, golive] = await Promise.all([this.api.get<Report>(`/report?kind=${kind}`), this.api.get<GoLive>('/golive')]);
       this.report.set(report);
       this.golive.set(golive);
     } catch {

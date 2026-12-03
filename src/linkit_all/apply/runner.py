@@ -98,6 +98,7 @@ from linkit_all.core.models import (
     ActionKind,
     Job,
     JobEvent,
+    JobKind,
     JobState,
     Profile,
     utcnow,
@@ -257,7 +258,11 @@ def emailed(s: Session, addr: str, but: int | None = None) -> Job | None:
     """The applied job whose application email went to `addr` (never the same address twice)."""
     return next(
         (
-            o for o in s.scalars(select(Job).where(Job.state == JobState.applied, Job.id != but))
+            o for o in s.scalars(
+                select(Job).where(
+                    Job.kind == JobKind.job, Job.state == JobState.applied, Job.id != but
+                )
+            )
             if (o.data.get("email_sent") or {}).get("to", "").lower() == addr.lower()
         ),
         None,
@@ -529,7 +534,10 @@ class Applier:
             )
             jobs = list(
                 s.scalars(
-                    select(Job).where(Job.state.in_([JobState.queued_apply, JobState.tailored]))
+                    select(Job).where(
+                        Job.kind == JobKind.job,
+                        Job.state.in_([JobState.queued_apply, JobState.tailored]),
+                    )
                 )
             )
         generic = self.cfg.apply.generic_agent
@@ -1646,7 +1654,9 @@ _END_STATE = {"needs_user": JobState.needs_user, "failed": JobState.failed,
 def _applied_before(s: Session, job: Job) -> bool:
     """Another application to the same company already went out (Ashby merges them by email)."""
     rows = s.scalars(
-        select(Job.company).where(Job.state == JobState.applied, Job.id != job.id)
+        select(Job.company).where(
+            Job.kind == JobKind.job, Job.state == JobState.applied, Job.id != job.id
+        )
     ).all()
     return norm_company(job.company) in {norm_company(c) for c in rows}
 

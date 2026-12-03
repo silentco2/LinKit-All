@@ -8,6 +8,7 @@ import { Api } from '../api';
 import { I18n, SourcePipe, TPipe } from '../i18n';
 import { Live } from '../live';
 import { REMOTE } from '../remote';
+import { Shell } from '../shell';
 import { DtPipe, fmtNum, labelOr, localeOf } from '../locale';
 import { Report } from '../types';
 
@@ -212,6 +213,7 @@ export class ReportPage implements OnDestroy {
   private readonly api = inject(Api);
   private readonly live = inject(Live);
   private readonly i18n = inject(I18n);
+  private readonly shell = inject(Shell);
   protected readonly loc = computed(() => localeOf(this.i18n.lang()));
   protected readonly report = signal<Report | null>(null);
   protected readonly runs = signal<RunRow[]>([]);
@@ -260,7 +262,8 @@ export class ReportPage implements OnDestroy {
 
   private query(): string {
     const id = this.runId();
-    return id === null ? '' : `?run_id=${id}`;
+    const kind = `kind=${this.shell.kind()}`; // the workspace's report and exports
+    return id === null ? `?${kind}` : `?run_id=${id}&${kind}`;
   }
 
   protected num = (n: number | null | undefined): string => fmtNum(this.loc(), n);

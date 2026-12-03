@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from linkit_all.core.models import Job, JobState, Profile, Tier, utcnow
+from linkit_all.core.models import Job, JobKind, JobState, Profile, Tier, utcnow
 from linkit_all.core.runs import pause_run
 from linkit_all.core.search import SearchConfig
 from linkit_all.core.state import transition
@@ -137,13 +137,13 @@ async def score_jobs(
                 s.scalars(
                     select(Job)
                     .filter_by(state=JobState.below_threshold)
-                    .where(not_trash(), Job.data["fact_rule"].as_string().is_(None))
+                    .where(not_trash(JobKind.job), Job.data["fact_rule"].as_string().is_(None))
                 )
             )
             for job in old_lows:
                 transition(s, job, JobState.queued_apply, LOW_OPT_IN, code="low_opt_in")
             counts["requeued_low"] = len(old_lows)
-        ranked = list(s.scalars(select(Job).filter_by(state=JobState.ranked)))
+        ranked = list(s.scalars(select(Job).filter_by(kind=JobKind.job, state=JobState.ranked)))
         ranked.sort(key=lambda j: -j.data.get("rank", 0))
         top, rest = ranked[: cfg.matching.ai_max_jobs], ranked[cfg.matching.ai_max_jobs :]
         for job in rest:  # the free prefilter decided: low tier, no AI spent

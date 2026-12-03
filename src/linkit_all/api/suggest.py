@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from linkit_all.core import fx, geo
 from linkit_all.core.infer import _LEX, _LEX_CI, _LEX_CS, read_cv
-from linkit_all.core.models import Job
+from linkit_all.core.models import Job, JobKind
 from linkit_all.core.names import script_of, translate
 from linkit_all.core.profile import load_fields
 from linkit_all.sources.discovery import seed_list
@@ -56,7 +56,13 @@ def _cv_titles(db: sessionmaker[Session]) -> list[str]:
 
 def _job_titles(db: sessionmaker[Session], q: str) -> list[str]:
     """The most frequent stored job titles that contain `q`: one grouped query."""
-    stmt = select(Job.title).group_by(Job.title).order_by(func.count().desc()).limit(20)
+    stmt = (
+        select(Job.title)
+        .where(Job.kind == JobKind.job)  # gig titles are not job titles to search for
+        .group_by(Job.title)
+        .order_by(func.count().desc())
+        .limit(20)
+    )
     if q.strip():
         stmt = stmt.where(Job.title.icontains(q.strip(), autoescape=True))
     with db() as s:

@@ -1,0 +1,198 @@
+{
+ "status": "success",
+ "result": {
+  "projects": [
+   {
+    "id": 40845090,
+    "title": "Social Media Auto-Reply Chatbot",
+    "seo_url": "chatbot-development/Social-Media-Auto-Reply-Chatbot",
+    "currency": {
+     "code": "USD",
+     "sign": "$",
+     "exchange_rate": 1.0
+    },
+    "description": "I need a lightweight chatbot that can live on my social-media channels and answer the most common questions customers send us—mainly anything related to product details, current prices, and real-time stock availability. The whole point is to let the bot handle these routine queries automatically so my team no longer has to jump in for every “berapa harganya?” or “ready stock?” message.\n\nThe bot must:\n• run natively inside the social-media inbox (Facebook/Instagram DM or a comparable API layer)  \n• recognise Bahasa Indonesia questions written in casual chat style  \n• pull answers from a simple,",
+    "jobs": [
+     {
+      "id": 3,
+      "name": "PHP"
+     },
+     {
+      "id": 13,
+      "name": "Python"
+     },
+     {
+      "id": 72,
+      "name": "Twitter"
+     },
+     {
+      "id": 116,
+      "name": "Software Architecture"
+     },
+     {
+      "id": 663,
+      "name": "Social Media Marketing"
+     },
+     {
+      "id": 2165,
+      "name": "API Integration"
+     },
+     {
+      "id": 2917,
+      "name": "AI Chatbot"
+     },
+     {
+      "id": 3377,
+      "name": "Chatbot Development"
+     }
+    ],
+    "type": "fixed",
+    "budget": {
+     "minimum": 250.0,
+     "maximum": 750.0,
+     "name": null,
+     "project_type": null,
+     "currency_id": null
+    },
+    "hourly_project_info": null,
+    "bid_stats": {
+     "bid_count": 137,
+     "bid_avg": 383.7445255474453
+    },
+    "language": "en",
+    "time_submitted": 1796136219,
+    "status": "active"
+   },
+   {
+    "id": 40845072,
+    "title": "AI Draft Instagram Carousel Copy",
+    "seo_url": "ai-chatbot-development/Draft-Instagram-Carousel-Copy",
+    "currency": {
+     "code": "INR",
+     "sign": "₹",
+     "exchange_rate": 0.010812
+    },
+    "description": "I want an efficient, repeatable way to turn a simple product brief into persuasive text for Instagram carousels. The focus is purely promotional: each carousel must introduce the product, highlight benefits slide-by-slide, and finish with a clear call to action that nudges followers to click the link in bio or DM for details.\n\nHere’s what I need from you:  \n• An AI-driven prompt setup (ChatGPT, GPT-4, or similar) that ingests a few inputs—product name, three to four key benefits, and the preferred CTA—and returns polished copy for a 5- to 8-frame carousel.  \n• Output delivered in an easy-to-co",
+    "jobs": [
+     {
+      "id": 20,
+      "name": "Graphic Design"
+     },
+     {
+      "id": 21,
+      "name": "Copywriting"
+     },
+     {
+      "id": 156,
+      "name": "Ghostwriting"
+     },
+     {
+      "id": 662,
+      "name": "Content Writing"
+     },
+     {
+      "id": 2791,
+      "name": "ChatGPT"
+     },
+     {
+      "id": 2838,
+      "name": "GPT-4"
+     },
+     {
+      "id": 2916,
+      "name": "AI Chatbot Development"
+     },
+     {
+      "id": 2921,
+      "name": "AI Content Creation"
+     }
+    ],
+    "type": "fixed",
+    "budget": {
+     "minimum": 12500.0,
+     "maximum": 37500.0,
+     "name": null,
+     "project_type": null,
+     "currency_id": null
+    },
+    "hourly_project_info": null,
+    "bid_stats": {
+     "bid_count": 44,
+     "bid_avg": 18285.649999999998
+    },
+    "language": "en",
+    "time_submitted": 1796135465,
+    "status": "active"
+   },
+   {
+    "id": 40845006,
+    "title": "AI Video Script Ideas",
+    "seo_url": "ai-video/Video-Script-Ideas",
+    "currency": {
+     "code": "USD",
+     "sign": "$",
+     "exchange_rate": 1.0
+    },
+    "description": "I need an AI-driven process that can quickly turn a few bullet points about my brand into ready-to-shoot social video scripts and idea outlines. The focus is entirely on video scripts and ideas—no static posts or captions this round—so your workflow should already be tuned for platforms like TikTok, Reels, or YouTube Shorts.\n\nHere’s what success looks like to me: I hand you a topic or promo angle and, within a short window, receive a set of punchy hooks, a concise scene-by-scene script, and suggestions for visuals or on-screen text that maximise engagement. If you prefer specific tools such as",
+    "jobs": [
+     {
+      "id": 13,
+      "name": "Python"
+     },
+     {
+      "id": 52,
+      "name": "Video Services"
+     },
+     {
+      "id": 107,
+      "name": "Animation"
+     },
+     {
+      "id": 676,
+      "name": "Video Production"
+     },
+     {
+      "id": 688,
+      "name": "Video Editing"
+     },
+     {
+      "id": 2921,
+      "name": "AI Content Creation"
+     },
+     {
+      "id": 2926,
+      "name": "AI Writing"
+     },
+     {
+      "id": 3196,
+      "name": "AI Video"
+     }
+    ],
+    "type": "hourly",
+    "budget": {
+     "minimum": 25.0,
+     "maximum": 50.0,
+     "name": null,
+     "project_type": null,
+     "currency_id": null
+    },
+    "hourly_project_info": {
+     "commitment": {
+      "hours": 40,
+      "interval": "week"
+     },
+     "duration_enum": "unspecified"
+    },
+    "bid_stats": {
+     "bid_count": 117,
+     "bid_avg": 31.23760683760684
+    },
+    "language": "en",
+    "time_submitted": 1796132745,
+    "status": "active"
+   }
+  ],
+  "users": {},
+  "total_count": 3
+ }
+}

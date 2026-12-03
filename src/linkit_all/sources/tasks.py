@@ -44,6 +44,16 @@ def feed_task(name: str, cfg: SearchConfig) -> list[Task]:
     ]  # fmt: skip
 
 
+def gig_tasks(name: str, cfg: SearchConfig) -> list[Task]:
+    """One task per gig skill (`gig_search.skills`); one newest-first task when none is set."""
+    s = cfg.search
+    return [
+        Task(name, f"{name}:{q}", query=q, limit=s.max_results_per_query,
+             posted_within_days=s.posted_within_days)
+        for q in cfg.gig_search.skills or [""]
+    ]  # fmt: skip
+
+
 def careers_task(name: str) -> list[Task]:
     """The single task of a company whose careers page is the whole source."""
     return [Task(name, f"{name}:careers")]

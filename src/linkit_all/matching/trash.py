@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from linkit_all.core.models import ActionItem, ActionStatus, Job, JobState
+from linkit_all.core.models import ActionItem, ActionStatus, Job, JobKind, JobState
 from linkit_all.core.search import SearchConfig
 from linkit_all.core.state import transition
 from linkit_all.sources.text import norm_company
@@ -77,14 +77,14 @@ _KEPT = ("reported", "closed")  # facts about the job, not about the search: nev
 UNKNOWN = norm_company("Unknown")  # many companies (posts that name none): never blacklisted
 
 
-def visible() -> ColumnElement[bool]:
-    """The one rule for every list of jobs the user can see."""
-    return and_(Job.state != JobState.applied, not_trash())
+def visible(kind: JobKind) -> ColumnElement[bool]:
+    """The one rule for every list of jobs (or gigs) the user can see."""
+    return and_(Job.state != JobState.applied, not_trash(kind))
 
 
-def not_trash() -> ColumnElement[bool]:
-    kept: ColumnElement[bool] = Job.data["trash"].as_string().is_(None)
-    return kept
+def not_trash(kind: JobKind) -> ColumnElement[bool]:
+    """Rows of one workspace that are not in the trash: every list and count goes through here."""
+    return and_(Job.kind == kind, Job.data["trash"].as_string().is_(None))
 
 
 def _words(title: str) -> set[str]:
@@ -132,7 +132,7 @@ def sweep(db: sessionmaker[Session], cfg: SearchConfig, embed: Any) -> int:
     with db() as s:
         rows = s.execute(
             select(Job.title, Job.data["title_key"].as_string()).where(
-                Job.state.not_in(_LEFT_ALONE)
+                Job.kind == JobKind.job, Job.state.not_in(_LEFT_ALONE)
             )
         ).all()
     # ponytail: re-embeds everything when the wanted titles change; cache vectors if that hurts
@@ -140,7 +140,9 @@ def sweep(db: sessionmaker[Session], cfg: SearchConfig, embed: Any) -> int:
     off = off_titles(fresh, wanted, embed)
     dropped = 0
     with db.begin() as s:
-        for job in s.scalars(select(Job).where(Job.state.not_in(_LEFT_ALONE))):
+        for job in s.scalars(
+            select(Job).where(Job.kind == JobKind.job, Job.state.not_in(_LEFT_ALONE))
+        ):
             data = dict(job.data)
             if data.get("title_key") != key:
                 data["title_key"] = key

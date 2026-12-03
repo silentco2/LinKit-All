@@ -174,39 +174,52 @@ async def _run_stage(
             else:
                 stats = {"enriched": await enrich(db, Http(client), registry(keys=keys))}
     elif stage == "rank":
+        from linkit_all.matching.gigs import rank_gigs
         from linkit_all.matching.rank import rank_jobs
 
         embedder = await _get_embedder(settings)
         try:
             stats = await asyncio.to_thread(rank_jobs, db, cfg, embedder, settings.data_dir)
+            gigs = await asyncio.to_thread(rank_gigs, db, cfg, embedder, settings.data_dir)
+            stats = {**stats, "gigs": gigs} if any(gigs.values()) else stats
         except ValueError as e:
             raise PipelineError(str(e)) from e
     elif stage == "score":
+        from linkit_all.matching.gigs import score_gigs
         from linkit_all.matching.score import score_jobs
         from linkit_all.providers import ProviderError, get_provider
 
         try:
             provider = get_provider(ai_settings(settings, cfg, ai_override), cache=db)
             stats = await score_jobs(db, cfg, provider, run_id)
+            with db() as s:  # a usage limit paused the run: gigs wait for the resume too
+                paused = s.get_one(Run, run_id).status == RunStatus.paused
+            if not paused:
+                gigs = await score_gigs(db, cfg, provider, run_id)
+                stats = {**stats, "gigs": gigs} if any(gigs.values()) else stats
         except UsageLimitError:
             raise
         except (ValueError, ProviderError) as e:
             raise PipelineError(str(e)) from e
     elif stage == "apply":
         from linkit_all.apply.runner import ApplyBlocked, apply_jobs
+        from linkit_all.gigs.proposal import draft_proposals
         from linkit_all.providers import ProviderError, get_provider
 
         try:
             provider = get_provider(ai_settings(settings, cfg, ai_override), cache=db)
+            # Gig drafts first: a job that blocks the apply step (LibreOffice) never holds them up.
+            gigs = await draft_proposals(db, cfg, provider, settings.data_dir)
             stats = await apply_jobs(
                 db, settings, cfg, provider, await _get_embedder(settings), vault, publish
             )
+            stats = {**stats, "gigs": gigs} if any(gigs.values()) else stats
             await _after_apply(db, settings, cfg, vault, provider)
         except ApplyBlocked as e:  # with a code: nothing wrong, the run waits (see ApplyBlocked)
             raise (PipelinePause if e.code else PipelineError)(str(e), e.code, e.params) from e
         except UsageLimitError:
             raise
-        except ProviderError as e:
+        except (ValueError, ProviderError) as e:
             raise PipelineError(str(e)) from e
     else:
         raise PipelineError(f"unknown stage {stage!r}; stages: {', '.join(STAGES)}")

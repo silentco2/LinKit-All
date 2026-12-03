@@ -12,9 +12,9 @@ from typing import Any
 
 import pymupdf
 from sqlalchemy import ColumnElement, Select, func, select
-from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
-from linkit_all.core.models import Job, JobEvent, JobState, Outcome, Run, utcnow
+from linkit_all.core.models import Job, JobEvent, JobKind, JobState, Outcome, Run, utcnow
 from linkit_all.matching.trash import visible
 
 # Job states at or past each funnel step.
@@ -34,8 +34,10 @@ def _midnight(d: date) -> datetime:
     return datetime.combine(d, datetime.min.time())
 
 
-def _conds(run_id: int | None, since: date | None) -> list[ColumnElement[bool]]:
-    conds: list[ColumnElement[bool]] = []
+def _conds(
+    run_id: int | None, since: date | None, kind: JobKind = JobKind.job
+) -> list[ColumnElement[bool]]:
+    conds: list[ColumnElement[bool]] = [Job.kind == kind]  # jobs and gigs never mix
     if run_id is not None:
         conds.append(Job.run_id == run_id)
     if since is not None:
@@ -66,7 +68,7 @@ def _grouped(
     return out[:limit]
 
 
-def _per_run(s: Session, since: date | None) -> list[dict[str, Any]]:
+def _per_run(s: Session, since: date | None, kind: JobKind) -> list[dict[str, Any]]:
     q = select(Run).order_by(Run.id.desc()).limit(50)
     if since is not None:
         q = q.where(Run.started_at >= _midnight(since))
@@ -75,7 +77,7 @@ def _per_run(s: Session, since: date | None) -> list[dict[str, Any]]:
     counts: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for run_id, state, n in s.execute(
         select(Job.run_id, Job.state, func.count())
-        .where(Job.run_id.in_(ids))
+        .where(Job.run_id.in_(ids), Job.kind == kind)
         .group_by(Job.run_id, Job.state)
     ):
         if run_id is not None:
@@ -92,18 +94,21 @@ def _per_run(s: Session, since: date | None) -> list[dict[str, Any]]:
     ]
 
 
-def _over_time(s: Session, run_id: int | None, since: date | None) -> list[dict[str, Any]]:
+def _over_time(
+    s: Session, run_id: int | None, since: date | None, kind: JobKind
+) -> list[dict[str, Any]]:
     today = utcnow().date()
     first = today - timedelta(days=OVER_TIME_DAYS - 1)
     if since:
         first = max(since, first)
     q: Select[Any] = (
         select(func.date(JobEvent.at), JobEvent.to_state, func.count())
-        .where(JobEvent.to_state.in_(OUTCOMES), JobEvent.at >= _midnight(first))
+        .join(Job, Job.id == JobEvent.job_id)
+        .where(JobEvent.to_state.in_(OUTCOMES), JobEvent.at >= _midnight(first), Job.kind == kind)
         .group_by(func.date(JobEvent.at), JobEvent.to_state)
     )
     if run_id is not None:
-        q = q.join(Job, Job.id == JobEvent.job_id).where(Job.run_id == run_id)
+        q = q.where(Job.run_id == run_id)
     days: dict[str, dict[str, int]] = {}
     for i in range((today - first).days + 1):
         days[(first + timedelta(days=i)).isoformat()] = {str(o): 0 for o in OUTCOMES}
@@ -148,16 +153,19 @@ def _calibration(s: Session, conds: Sequence[ColumnElement[bool]]) -> dict[str, 
 
 
 def build_report(
-    s: Session, run_id: int | None = None, since: date | None = None
+    s: Session,
+    run_id: int | None = None,
+    since: date | None = None,
+    kind: JobKind = JobKind.job,
 ) -> dict[str, Any]:
-    conds = _conds(run_id, since)
+    conds = _conds(run_id, since, kind)
     states = dict(
         s.execute(select(Job.state, func.count()).where(*conds).group_by(Job.state)).all()
     )
     tiers = dict(
         s.execute(
             select(Job.tier, func.count())
-            .where(Job.tier.is_not(None), visible(), *conds)
+            .where(Job.tier.is_not(None), visible(kind), *conds)
             .group_by(Job.tier)
         ).all()
     )
@@ -186,8 +194,8 @@ def build_report(
             "ats": _grouped(s, Job.ats, conds, None),
         },
         "per_board": _grouped(s, Job.company, conds, BOARD_LIMIT),
-        "per_run": _per_run(s, since),
-        "over_time": _over_time(s, run_id, since),
+        "per_run": _per_run(s, since, kind),
+        "over_time": _over_time(s, run_id, since, kind),
         "calibration": _calibration(s, conds),
         "filter": {"run_id": run_id, "since": since.isoformat() if since else None},
     }
@@ -197,6 +205,9 @@ def build_report(
 
 CSV_COLUMNS = ["job_id", "title", "company", "source", "ats", "state", "score", "tier",
                "applied_at", "last_event_at", "url"]  # fmt: skip
+# gigs: "applied_at" is when the user said "I sent it"
+GIG_COLUMNS = ["budget_min", "budget_max", "currency", "pay", "proposals", "difficulty",
+               "est_hours"]  # fmt: skip
 
 
 def _safe(v: Any) -> Any:
@@ -204,7 +215,9 @@ def _safe(v: Any) -> Any:
     return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v
 
 
-def export_csv(s: Session, run_id: int | None = None, since: date | None = None) -> str:
+def export_csv(
+    s: Session, run_id: int | None = None, since: date | None = None, kind: JobKind = JobKind.job
+) -> str:
     last = (
         select(func.max(JobEvent.at))
         .where(JobEvent.job_id == Job.id)
@@ -219,21 +232,31 @@ def export_csv(s: Session, run_id: int | None = None, since: date | None = None)
     )
     q = (
         select(Job, applied_at, last)
-        .where(Job.state.in_(TO_APPLY | {JobState.skipped}), *_conds(run_id, since))
+        .where(Job.state.in_(TO_APPLY | {JobState.skipped}), *_conds(run_id, since, kind))
         .order_by(Job.id)
     )
+    gigs = kind == JobKind.gig
+    if gigs:
+        q = q.options(selectinload(Job.gig))
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(CSV_COLUMNS)
+    w.writerow(CSV_COLUMNS + (GIG_COLUMNS if gigs else []))
     for job, applied, last_at in s.execute(q):
+        extra = [_cell(getattr(job.gig, c, None)) for c in GIG_COLUMNS] if gigs else []
         w.writerow([
             job.id, _safe(job.title), _safe(job.company), job.source, job.ats or "",
             str(job.state), "" if job.score is None else job.score,
             str(job.tier) if job.tier else "",
             applied.isoformat() if applied else "", last_at.isoformat() if last_at else "",
-            job.url,
+            job.url, *extra,
         ])  # fmt: skip
     return buf.getvalue()
+
+
+def _cell(v: Any) -> Any:
+    if v is None:
+        return ""
+    return f"{v:g}" if isinstance(v, float) else str(v) if hasattr(v, "value") else v
 
 
 def _table(header: list[str], rows: list[list[Any]]) -> list[str]:
@@ -248,18 +271,22 @@ def _table(header: list[str], rows: list[list[Any]]) -> list[str]:
     ]
 
 
-def export_pdf(s: Session, run_id: int | None = None, since: date | None = None) -> bytes:
-    rep = build_report(s, run_id, since)
+def export_pdf(
+    s: Session, run_id: int | None = None, since: date | None = None, kind: JobKind = JobKind.job
+) -> bytes:
+    rep = build_report(s, run_id, since, kind)
     scope = f"run #{run_id}" if run_id is not None else "all runs"
+    gigs = kind == JobKind.gig
+    noun = "Gigs" if gigs else "Jobs"
     lines = [
-        "LinKit All - application report",
+        "LinKit All - gig proposal report" if gigs else "LinKit All - application report",
         f"Generated {utcnow():%Y-%m-%d %H:%M} UTC. Scope: {scope}"
         + (f", since {since.isoformat()}" if since else ", all time"),
         "",
         "Funnel",
-        *_table(["Step", "Jobs"], [[f["step"], f["count"]] for f in rep["funnel"]]),
+        *_table(["Step", noun], [[f["step"], f["count"]] for f in rep["funnel"]]),
         "",
-        "By platform (job source)",
+        "By platform (gig site)" if gigs else "By platform (job source)",
         *_table(
             ["Source", "Found", "Applied", "Failed", "Skipped", "Needs you"],
             [
@@ -267,16 +294,26 @@ def export_pdf(s: Session, run_id: int | None = None, since: date | None = None)
                 for r in rep["per_platform"]["source"]
             ],
         ),
-        "",
-        "By ATS",
-        *_table(
-            ["ATS", "Found", "Applied", "Failed", "Skipped", "Needs you"],
-            [
-                [r["name"], r["found"], r["applied"], r["failed"], r["skipped"], r["needs_user"]]
-                for r in rep["per_platform"]["ats"]
-            ],
-        ),
     ]
+    if not gigs:  # a gig site has no ATS
+        lines += [
+            "",
+            "By ATS",
+            *_table(
+                ["ATS", "Found", "Applied", "Failed", "Skipped", "Needs you"],
+                [
+                    [
+                        r["name"],
+                        r["found"],
+                        r["applied"],
+                        r["failed"],
+                        r["skipped"],
+                        r["needs_user"],
+                    ]
+                    for r in rep["per_platform"]["ats"]
+                ],
+            ),
+        ]
     doc = pymupdf.open()
     page = doc.new_page()
     y = 50.0

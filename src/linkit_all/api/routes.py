@@ -21,7 +21,7 @@ from loguru import logger
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from rapidfuzz import fuzz
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from linkit_all.api.events import REVOKED, EventBus
 from linkit_all.api.runner import PipelineRunner, RunBlocked, RunBusy
@@ -52,6 +52,7 @@ from linkit_all.core.models import (
     AnswerEntry,
     Job,
     JobEvent,
+    JobKind,
     JobState,
     Outcome,
     Profile,
@@ -210,13 +211,19 @@ def status(request: Request) -> dict[str, Any]:
     vault = _vault(request)
     with db() as s:
         states = dict(
-            s.execute(select(Job.state, func.count()).where(not_trash()).group_by(Job.state)).all()
+            s.execute(
+                select(Job.state, func.count()).where(not_trash(JobKind.job)).group_by(Job.state)
+            ).all()
         )
         practiced = s.scalar(
-            select(func.count()).where(Job.data["dry_run_at"].as_string().is_not(None))
+            select(func.count()).where(
+                Job.kind == JobKind.job, Job.data["dry_run_at"].as_string().is_not(None)
+            )
         )
         queue = s.scalars(
-            select(Job).where(Job.state.in_([JobState.queued_apply, JobState.tailored]))
+            select(Job).where(
+                Job.kind == JobKind.job, Job.state.in_([JobState.queued_apply, JobState.tailored])
+            )
         )
         apply_cfg = (cfg or SearchConfig()).apply
         ready = sum(is_pickable(j, apply_cfg.generic_agent, apply_cfg.live) for j in queue)
@@ -245,6 +252,9 @@ def status(request: Request) -> dict[str, Any]:
         "vault": {"initialized": vault.initialized(), "unlocked": vault.unlocked()},
         "states": {str(k): v for k, v in states.items()},
         "actions_open": _open_actions(db),
+        "proposals_open": _open_actions(db, ActionKind.send_proposal),
+        "gigs_on": bool(cfg and cfg.gig_search.platforms),
+        "gig_states": _gig_states(db),
         "google_check": _google_check(request, cfg),
         "apply_live": bool(cfg and cfg.apply.live),
         "ready_to_apply": ready,
@@ -268,9 +278,20 @@ def _google_check(request: Request, cfg: SearchConfig | None) -> bool:
     return on and check_flag(_settings(request).data_dir).exists()
 
 
-def _open_actions(db: sessionmaker[Session]) -> int:
+def _open_actions(db: sessionmaker[Session], kind: ActionKind | None = None) -> int:
+    query = select(func.count()).where(ActionItem.status == ActionStatus.open)
+    if kind is not None:
+        query = query.where(ActionItem.kind == kind)
     with db() as s:
-        return s.scalar(select(func.count()).where(ActionItem.status == ActionStatus.open)) or 0
+        return s.scalar(query) or 0
+
+
+def _gig_states(db: sessionmaker[Session]) -> dict[str, int]:
+    with db() as s:
+        rows = s.execute(
+            select(Job.state, func.count()).where(not_trash(JobKind.gig)).group_by(Job.state)
+        )
+        return {str(k): v for k, v in rows}
 
 
 # --- profile ------------------------------------------------------------------
@@ -877,7 +898,18 @@ def _row(j: Job, filter_event: FilterEvent | None = None) -> dict[str, Any]:
             "source": j.source, "state": j.state, "tier": j.tier, "score": j.score,
             "rank": j.data.get("rank"), "remote": j.data.get("remote"), "ai": j.data.get("ai"),
             "posted_at": j.posted_at.isoformat() if j.posted_at else None,
-            "outcome": j.outcome, "sponsor": j.data.get("sponsor")}  # fmt: skip
+            "outcome": j.outcome, "sponsor": j.data.get("sponsor"),
+            **({"gig": _gig(j)} if j.kind == JobKind.gig else {})}  # fmt: skip
+
+
+def _gig(j: Job) -> dict[str, Any] | None:
+    """What a gig row shows: budget, pay type, bids so far, difficulty and hours."""
+    g = j.gig
+    if g is None:
+        return None
+    keys = ("budget_min", "budget_max", "currency", "pay", "duration", "proposals",
+            "client_country", "difficulty", "est_hours")  # fmt: skip
+    return {k: getattr(g, k) for k in keys}
 
 
 def _last_drops(s: Session) -> dict[int, FilterEvent]:
@@ -905,8 +937,9 @@ def list_jobs(
     q: str | None = None,
     applied: bool = False,  # quick jump: applied jobs too (the trash stays hidden)
     limit: int | None = Query(None, ge=1, le=200),
+    kind: JobKind = JobKind.job,  # the Jobs or the Gigs workspace
 ) -> list[dict[str, Any]]:
-    query = select(Job).where(not_trash() if applied else visible())
+    query = select(Job).where(not_trash(kind) if applied else visible(kind))
     if state:
         query = query.where(Job.state == state)
     if tier:
@@ -918,6 +951,8 @@ def list_jobs(
         query = query.where(
             Job.title.ilike(like) | Job.company.ilike(like) | Job.location.ilike(like)
         )
+    if kind == JobKind.gig:
+        query = query.options(selectinload(Job.gig))
     with _db(request)() as s:
         jobs = list(s.scalars(query.limit(20000)))
         drops = _last_drops(s) if any(j.state == JobState.filtered_out for j in jobs) else {}
@@ -949,7 +984,9 @@ def _applied_before(s: Session, company: str, exclude: int | None = None) -> lis
     key = norm_company(company)
     if key == UNKNOWN:
         return []
-    applied = select(Job).where(Job.state == JobState.applied, Job.id != (exclude or 0))
+    applied = select(Job).where(
+        Job.kind == JobKind.job, Job.state == JobState.applied, Job.id != (exclude or 0)
+    )
     jobs = [j for j in s.scalars(applied) if norm_company(j.company) == key]
     when = {
         job_id: at
@@ -1133,7 +1170,9 @@ def filter_ghost(request: Request, body: GhostFilter) -> dict[str, int]:
     """Filter out (or skip, where filtering is not allowed) jobs at or above a ghost score."""
     count = 0
     with _db(request).begin() as s:
-        for job in s.scalars(select(Job).where(Job.state.in_(GHOST_FILTERABLE))):
+        for job in s.scalars(
+            select(Job).where(Job.kind == JobKind.job, Job.state.in_(GHOST_FILTERABLE))
+        ):
             ghost = ((job.data.get("trust") or {}).get("ghost") or {}).get("score")
             if ghost is None or ghost < body.threshold:
                 continue
@@ -1191,10 +1230,13 @@ async def cancel_run(request: Request) -> dict[str, bool]:
 
 @router.get("/report")
 def report(
-    request: Request, run_id: int | None = None, since: date | None = None
+    request: Request,
+    run_id: int | None = None,
+    since: date | None = None,
+    kind: JobKind = JobKind.job,
 ) -> dict[str, Any]:
     with _db(request)() as s:
-        return build_report(s, run_id, since)
+        return build_report(s, run_id, since, kind)
 
 
 def _attachment(body: str | bytes, media_type: str, filename: str) -> Response:
@@ -1206,15 +1248,23 @@ def _attachment(body: str | bytes, media_type: str, filename: str) -> Response:
 
 
 @router.get("/report/export.csv")
-def report_csv(request: Request, run_id: int | None = None, since: date | None = None) -> Response:
+def report_csv(
+    request: Request, run_id: int | None = None, since: date | None = None,
+    kind: JobKind = JobKind.job,
+) -> Response:  # fmt: skip
+    name = "linkit-gigs.csv" if kind == JobKind.gig else "linkit-report.csv"
     with _db(request)() as s:
-        return _attachment(export_csv(s, run_id, since), "text/csv", "linkit-report.csv")
+        return _attachment(export_csv(s, run_id, since, kind), "text/csv", name)
 
 
 @router.get("/report/export.pdf")
-def report_pdf(request: Request, run_id: int | None = None, since: date | None = None) -> Response:
+def report_pdf(
+    request: Request, run_id: int | None = None, since: date | None = None,
+    kind: JobKind = JobKind.job,
+) -> Response:  # fmt: skip
+    name = "linkit-gigs.pdf" if kind == JobKind.gig else "linkit-report.pdf"
     with _db(request)() as s:
-        return _attachment(export_pdf(s, run_id, since), "application/pdf", "linkit-report.pdf")
+        return _attachment(export_pdf(s, run_id, since, kind), "application/pdf", name)
 
 
 @router.websocket("/events")
@@ -1265,6 +1315,8 @@ def _action(item: ActionItem, job: Job) -> dict[str, Any]:
         "score": job.score,
         "url": job.url,
         "apply_url": job.data.get("apply_url") or job.url,
+        "kind": job.kind,
+        "source": job.source,
     }
     return {
         "id": item.id,
@@ -1279,6 +1331,7 @@ def _action(item: ActionItem, job: Job) -> dict[str, Any]:
         "created_at": item.created_at.isoformat(),
         "job": job_summary,
         **({"email_draft": job.data.get("email_draft")} if item.kind == "confirm_email" else {}),
+        **({"proposal": job.data.get("proposal")} if item.kind == ActionKind.send_proposal else {}),
     }
 
 
@@ -1464,7 +1517,7 @@ def delete_answer(request: Request, answer_id: int) -> None:
 
 
 class ActionDecision(BaseModel):
-    decision: Literal["answer", "confirm", "retry", "applied_by_hand", "skip", "closed"]
+    decision: Literal["answer", "confirm", "retry", "applied_by_hand", "sent", "skip", "closed"]
     answers: dict[str, Any] = {}
     remember: dict[str, Any] = {}  # profile answers to keep ("Always"); see REMEMBER_KEYS
 
@@ -1540,6 +1593,10 @@ def _close_item(s: Session, item: ActionItem, job: Job, decision: str) -> None:
     elif decision == "applied_by_hand":
         transition(s, job, JobState.applying, "you applied by hand", code="applied_by_hand")
         transition(s, job, JobState.applied, "you applied by hand", code="applied_by_hand")
+    elif decision == "sent":  # a gig proposal the user sent on the site
+        if item.kind != ActionKind.send_proposal:
+            raise HTTPException(422, "Only a proposal can be marked as sent")
+        transition(s, job, JobState.applied, "you sent the proposal", code="proposal_sent")
     else:
         transition(
             s, job, JobState.queued_apply, f"Action Center: {decision}",
@@ -1713,6 +1770,26 @@ def edit_email_draft(request: Request, item_id: int, body: EmailDraftEdit) -> di
         draft = {**draft, "subject": body.subject, "body": body.body}
         job.data = {**job.data, "email_draft": draft}
         item.params = {**item.params, "subject": body.subject}
+        return draft
+
+
+class ProposalEdit(BaseModel):
+    text: str = Field(max_length=5000)
+
+
+@router.put("/actions/{item_id}/proposal")
+def edit_proposal(request: Request, item_id: int, body: ProposalEdit) -> dict[str, Any]:
+    """Keep the user's edit of a gig proposal draft: LinKit Fill fills this text from now on."""
+    with _db(request).begin() as s:
+        item = s.get(ActionItem, item_id)
+        if item is None or item.status != ActionStatus.open or item.kind != "send_proposal":
+            raise HTTPException(404, "No open proposal with that id")
+        job = s.get_one(Job, item.job_id)
+        draft = job.data.get("proposal")
+        if not isinstance(draft, dict):
+            raise HTTPException(409, "This gig has no proposal draft")
+        draft = {**draft, "text": body.text, "problem": None, "edited": True}  # the user wrote it
+        job.data = {**job.data, "proposal": draft}
         return draft
 
 

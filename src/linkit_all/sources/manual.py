@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from linkit_all.core.models import Job, JobEvent, JobState
+from linkit_all.core.models import Gig, Job, JobEvent, JobKind, JobState
 from linkit_all.core.state import transition
 from linkit_all.sources.ats_detector import detect
 from linkit_all.sources.base import JobStub, remote_from_text
@@ -85,6 +85,26 @@ def store(db: sessionmaker[Session], stub: JobStub) -> tuple[Status, int]:
         s.flush()
         s.add(JobEvent(job_id=job.id, to_state=JobState.discovered, message="you added this job",
                        code="added_by_you"))  # fmt: skip
+        transition(s, job, JobState.enriched)
+        return "added", job.id
+
+
+def store_gig(db: sessionmaker[Session], stub: JobStub) -> tuple[Status, int]:
+    """Save one gig read from a page the user has open (sources/gigs/page.py). It enters at
+    `enriched` like a hand-added job; the gig rules, trust check and AI score still apply."""
+    with db.begin() as s:
+        deduper = Deduper(s)
+        if (known := deduper.lookup(stub)) is not None and known.job_id is not None:
+            return "duplicate", known.job_id
+        url, h, _ = deduper.register(stub)
+        job = Job(source=stub.source, url=url, title=stub.title, company=stub.company,
+                  location=stub.location, description=stub.description, posted_at=stub.posted_at,
+                  dedupe_hash=h, kind=JobKind.gig, data={"from_page": True},
+                  gig=Gig(**stub.gig.model_dump()) if stub.gig else None)  # fmt: skip
+        s.add(job)
+        s.flush()
+        s.add(JobEvent(job_id=job.id, to_state=JobState.discovered,
+                       message="you saved this gig from its page", code="gig_saved"))  # fmt: skip
         transition(s, job, JobState.enriched)
         return "added", job.id
 

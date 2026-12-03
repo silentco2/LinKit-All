@@ -49,6 +49,26 @@ class Outcome(StrEnum):
     declined = "declined"  # the user turned the offer down
 
 
+class JobKind(StrEnum):
+    """Which workspace a row belongs to (CLAUDE.md §4): a job, or a freelance gig (§5.6)."""
+
+    job = "job"
+    gig = "gig"
+
+
+class GigPay(StrEnum):
+    fixed = "fixed"
+    hourly = "hourly"
+
+
+class Difficulty(StrEnum):
+    """How hard a gig is for this user's CV (AI score, §5.6)."""
+
+    easy = "easy"
+    mid = "mid"
+    hard = "hard"
+
+
 class Tier(StrEnum):
     high = "high"
     mid = "mid"
@@ -96,6 +116,9 @@ class Job(Base):
     posted_at: Mapped[datetime | None]
     ats: Mapped[str | None] = mapped_column(String(32))
     dedupe_hash: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[JobKind] = mapped_column(
+        _enum(JobKind), default=JobKind.job, server_default=JobKind.job, index=True
+    )
     state: Mapped[JobState] = mapped_column(
         _enum(JobState), default=JobState.discovered, index=True
     )
@@ -110,6 +133,29 @@ class Job(Base):
     events: Mapped[list["JobEvent"]] = relationship(
         back_populates="job", cascade="all, delete-orphan", order_by="JobEvent.id"
     )
+    gig: Mapped["Gig | None"] = relationship(cascade="all, delete-orphan")  # kind = gig only
+
+
+class Gig(Base):
+    """A freelance gig's details beside its `jobs` row (kind = gig). Client facts only when the
+    site shows them publicly; difficulty and est_hours come from the AI score."""
+
+    __tablename__ = "gigs"
+
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True)
+    budget_min: Mapped[float | None]
+    budget_max: Mapped[float | None]
+    currency: Mapped[str | None] = mapped_column(String(3))  # ISO 4217
+    pay: Mapped[GigPay | None] = mapped_column(_enum(GigPay))  # budget is per hour when hourly
+    duration: Mapped[str] = mapped_column(Text, default="")  # as the site says it
+    proposals: Mapped[int | None]  # how many freelancers already bid
+    client_country: Mapped[str | None] = mapped_column(String(64))
+    client_rating: Mapped[float | None]  # the site's own scale, usually out of 5
+    client_spend: Mapped[float | None]  # in `currency`
+    skills: Mapped[list[str]] = mapped_column(default=list)
+    language: Mapped[str | None] = mapped_column(String(8))  # ISO 639-1 of the gig text
+    difficulty: Mapped[Difficulty | None] = mapped_column(_enum(Difficulty))
+    est_hours: Mapped[float | None]
 
 
 class JobSighting(Base):
@@ -287,6 +333,7 @@ class ActionKind(StrEnum):
     apply_by_hand = "apply_by_hand"  # the app got stuck: the user finishes it in their browser
     apply_in_browser = "apply_in_browser"  # ban-risk site: the extension fills, the user submits
     knockout = "knockout"  # the form asks a question whose honest answer rejects the application
+    send_proposal = "send_proposal"  # gig: the draft is ready, the user sends it on the site
 
 
 class ActionStatus(StrEnum):

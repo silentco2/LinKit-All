@@ -17,6 +17,7 @@ Seniority = Literal["intern", "junior", "mid", "senior", "lead", "manager", "exe
 
 
 WorkMode = Literal["remote", "hybrid", "onsite"]
+GigPlatform = Literal["upwork", "freelancer", "mostaql", "khamsat", "ureed", "bahr"]
 WORK_MODES: list[WorkMode] = ["remote", "hybrid", "onsite"]
 
 
@@ -379,6 +380,21 @@ class BackupSection(BaseModel):
         return v
 
 
+class GigSearchSection(BaseModel):
+    """The Gigs workspace (CLAUDE.md §5.6): its own search, beside the job search."""
+
+    skills: list[str] = []  # what to look for; empty = the profile's skills
+    min_fixed_usd: int = Field(0, ge=0)  # fixed-price gigs: budget floor (0 = any)
+    min_hourly_usd: int = Field(0, ge=0)  # hourly gigs: rate floor (0 = any)
+    pay: list[Literal["fixed", "hourly"]] = ["fixed", "hourly"]
+    languages: list[str] = Field(default_factory=lambda: ["en", "ar"])  # ISO 639-1 of the gig
+    platforms: list[GigPlatform] = []  # none = the Gigs workspace is off
+    max_proposals: int = Field(0, ge=0)  # skip gigs with more bids than this (0 = any)
+    block_client_countries: list[str] = []  # clients from these countries are skipped
+    min_rank: float = Field(0.3, ge=0, le=1)  # local match below this: low, no AI spent
+    daily_drafts: int = Field(10, ge=0)  # proposal drafts per platform per day
+
+
 class SearchConfig(BaseModel):
     search: SearchSection = SearchSection()
     sources: SourcesSection = SourcesSection()
@@ -390,6 +406,7 @@ class SearchConfig(BaseModel):
     email: EmailSection = EmailSection()
     schedule: ScheduleSection = ScheduleSection()
     backup: BackupSection = BackupSection()
+    gig_search: GigSearchSection = GigSearchSection()
 
 
 def save_search(db: sessionmaker[Session], cfg: SearchConfig) -> None:

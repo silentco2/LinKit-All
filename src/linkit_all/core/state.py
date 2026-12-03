@@ -16,10 +16,10 @@ ALLOWED: dict[JobState, frozenset[JobState]] = {
     S.scored: frozenset({S.below_threshold, S.awaiting_review, S.queued_apply}),
     S.below_threshold: frozenset({S.queued_apply}),  # user opted in to apply low tier
     S.awaiting_review: frozenset({S.queued_apply}),
-    S.queued_apply: frozenset({S.tailored, S.failed}),
+    S.queued_apply: frozenset({S.tailored, S.failed, S.needs_user}),  # gig: proposal draft ready
     S.tailored: frozenset({S.applying, S.failed}),
     S.applying: frozenset({S.needs_user, S.applied, S.failed}),
-    S.needs_user: frozenset({S.queued_apply, S.applying, S.failed}),  # resolved in Action Center
+    S.needs_user: frozenset({S.queued_apply, S.applying, S.failed, S.applied}),  # gig: "I sent it"
     S.failed: frozenset({S.queued_apply}),  # retry
     S.filtered_out: frozenset({S.enriched}),  # filters changed: checked again
     S.applied: frozenset(),

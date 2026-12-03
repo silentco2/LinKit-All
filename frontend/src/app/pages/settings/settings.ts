@@ -9,6 +9,7 @@ import { AdvancedSection } from './advanced';
 import { AiSection } from './ai';
 import { AnswersSection } from './answers';
 import { ApplyingSection } from './applying';
+import { GigsSection } from './gigs';
 import { JobsSection } from './jobs';
 import { PhoneSection } from './phone';
 import { ProfileSection } from './profile';
@@ -20,7 +21,7 @@ type Section = { id: string; label: string };
 /** Settings shell: the section list (a select on a phone) and the open section. */
 @Component({
   selector: 'app-settings',
-  imports: [RouterLink, TPipe, ProfileSection, JobsSection, SourcesSection, AnswersSection, ApplyingSection, AccountsSection, AiSection, AdvancedSection, PhoneSection],
+  imports: [RouterLink, TPipe, ProfileSection, JobsSection, SourcesSection, AnswersSection, ApplyingSection, AccountsSection, AiSection, AdvancedSection, PhoneSection, GigsSection],
   template: `
     <h1>{{ 'settings.title' | t }}</h1>
     <p class="mt-1 text-sm text-slate-500">{{ 'settings.subtitle' | t }}</p>
@@ -56,6 +57,7 @@ type Section = { id: string; label: string };
             @case ('profile') { <app-settings-profile /> }
             @case ('jobs') { <app-settings-jobs /> }
             @case ('sources') { <app-settings-sources /> }
+            @case ('gigs') { <app-settings-gigs /> }
             @case ('answers') { <app-settings-answers /> }
             @case ('applying') { <app-settings-applying /> }
             @case ('accounts') { <app-settings-accounts /> }
@@ -88,6 +90,7 @@ export class SettingsPage implements OnInit {
     { id: 'profile', label: 'settings.s.profile' },
     { id: 'jobs', label: 'settings.s.jobs' },
     { id: 'sources', label: 'settings.s.sources' },
+    { id: 'gigs', label: 'settings.s.gigs' },
     { id: 'answers', label: 'settings.s.answers' },
     { id: 'applying', label: 'settings.s.applying' },
     { id: 'accounts', label: 'settings.s.accounts' },
